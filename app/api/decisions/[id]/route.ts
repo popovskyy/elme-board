@@ -1,5 +1,5 @@
-import { handle } from '@/lib/http';
-import { Decision, getStore } from '@/lib/store';
+import { handle, scoped } from '@/lib/http';
+import { Decision } from '@/lib/store';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -8,5 +8,5 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function PATCH(req: Request, { params }: Ctx) {
   const { id } = await params;
   const { patch, ifVersion } = (await req.json()) as { patch: Partial<Decision>; ifVersion?: number };
-  return handle(() => getStore().patchDecision(id, patch, ifVersion));
+  return handle(async () => (await scoped(req)).store.patchDecision(id, patch, ifVersion));
 }

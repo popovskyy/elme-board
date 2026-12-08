@@ -5,6 +5,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 export const dynamic = 'force-dynamic';
 
+// Run ids are UUIDs, unique across projects, so a run needs no ?project=.
 export async function GET(req: Request, { params }: Ctx) {
   const denied = requireToken(req);
   if (denied) return denied;

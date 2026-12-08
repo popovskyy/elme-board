@@ -1,14 +1,14 @@
-import { handle } from '@/lib/http';
-import { ConflictError, getStore, LogEntry } from '@/lib/store';
+import { handle, scoped } from '@/lib/http';
+import { ConflictError, LogEntry } from '@/lib/store';
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(_req: Request, { params }: Ctx) {
+export async function GET(req: Request, { params }: Ctx) {
   const { id } = await params;
   return handle(async () => {
-    const d = await getStore().getLog(id);
+    const d = await (await scoped(req)).store.getLog(id);
     return d ? { ...d, version: d.version ?? 1 } : { entries: [], version: 0 };
   });
 }
@@ -19,7 +19,7 @@ export async function POST(req: Request, { params }: Ctx) {
   const { id } = await params;
   const { entry } = (await req.json()) as { entry: LogEntry };
   return handle(async () => {
-    const store = getStore();
+    const { store } = await scoped(req);
     for (let attempt = 0; ; attempt++) {
       const cur = await store.getLog(id);
       const version = cur ? cur.version ?? 1 : 0;
@@ -36,5 +36,5 @@ export async function POST(req: Request, { params }: Ctx) {
 export async function PUT(req: Request, { params }: Ctx) {
   const { id } = await params;
   const { entries, ifVersion } = (await req.json()) as { entries: LogEntry[]; ifVersion?: number };
-  return handle(() => getStore().setLog(id, { entries }, ifVersion));
+  return handle(async () => (await scoped(req)).store.setLog(id, { entries }, ifVersion));
 }

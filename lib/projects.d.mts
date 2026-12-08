@@ -1,0 +1,14 @@
+import type { KindDef, Project, RepoConfig, Ticket } from './store/types';
+export const DEFAULT_PROJECT: string;
+export const PROJECT_ID_RE: RegExp;
+export const REPO_KEY_RE: RegExp;
+export const DEFAULT_KINDS: KindDef[];
+export const ALL_ROLES: string[];
+export function kindBuilder(project: Partial<Project> | null | undefined, kind: string): 'fe' | 'be' | null;
+export function isQaOnly(project: Partial<Project> | null | undefined, kind: string): boolean;
+export function repoOf(project: Partial<Project> | null | undefined, ticket: Partial<Ticket> | null | undefined): RepoConfig | null;
+export function baseOf(project: Partial<Project> | null | undefined, ticket: Partial<Ticket> | null | undefined): string;
+export function elmeProject(env?: Record<string, string | undefined>): Project;
+export function blankProject(id: string, name: string): Project;
+export function normalizeProject(input: unknown, opts?: { id?: string }): Project;
+export function prefKey(project: string, key: string): string;

@@ -1,3 +1,5 @@
-// lib/logic.mjs is the one source of the status rules; the static board page loads a copy.
+// lib/*.mjs are the one source of the status rules, projects and themes; the static board page loads copies.
 import { copyFileSync } from 'node:fs';
-copyFileSync(new URL('../lib/logic.mjs', import.meta.url), new URL('../public/board/logic.js', import.meta.url));
+for (const [from, to] of [['logic.mjs', 'logic.js'], ['projects.mjs', 'projects.js'], ['themes.mjs', 'themes.js']]) {
+  copyFileSync(new URL(`../lib/${from}`, import.meta.url), new URL(`../public/board/${to}`, import.meta.url));
+}

@@ -8,4 +8,4 @@ export type Digest = {
   counts: Record<'shipped' | 'review' | 'qa' | 'progress' | 'blocked' | 'runs', number>;
   text: Record<'en' | 'uk', { full: string; short: string }>;
 };
-export function buildDigest(tickets: Record<string, Ticket>, logs: Record<string, LogEntry[]>, date: string, today: string): Digest;
+export function buildDigest(tickets: Record<string, Ticket>, logs: Record<string, LogEntry[]>, date: string, today: string, opts?: { title?: string; base?: string }): Digest;

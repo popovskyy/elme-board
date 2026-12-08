@@ -19,9 +19,20 @@ const BUILDERS = ['fe', 'be', 'qa'];
 
 const now = () => Date.now();
 
-export function assign(ticket, holder) {
+/**
+ * The builder of a ticket's kind: 'fe', 'be', or null for a QA-only kind. With a project, its kinds decide
+ * (see lib/projects.mjs); without one, Elme's rules (UX is QA only, BE is backend). Kept here, not imported,
+ * because the page loads this file on its own.
+ */
+export function builderOfKind(ticket, project = null) {
+    const k = project?.kinds?.find((x) => x.id === ticket?.kind);
+    if (k) return k.builder ?? null;
+    return ticket?.kind === 'UX' ? null : ticket?.kind === 'BE' ? 'be' : 'fe';
+}
+
+export function assign(ticket, holder, project = null) {
     if (!BUILDERS.includes(holder)) throw new Error(`Unknown agent: ${holder}`);
-    if (ticket.kind === 'UX' && holder !== 'qa') throw new Error('UX tickets only go to QA');
+    if (builderOfKind(ticket, project) === null && holder !== 'qa') throw new Error(`${ticket.kind} tickets only go to QA`);
     if (ticket.status === 'done') throw new Error('Ticket is done');
     return {
         status: holder === 'qa' ? 'in_qa' : 'in_progress',
@@ -68,10 +79,10 @@ export function qaFailed(ticket, builder) {
 }
 
 /** Roman reopens a done ticket with a note: back to a builder (or QA), last round's QA and merge state cleared. */
-export function reopen(ticket, holder) {
+export function reopen(ticket, holder, project = null) {
     if (ticket.status !== 'done') throw new Error('Only a done ticket can be reopened');
     return {
-        ...assign({ ...ticket, status: 'review' }, holder),
+        ...assign({ ...ticket, status: 'review' }, holder, project),
         qaVerdict: null,
         qaChecks: (ticket.qaChecks || []).map(() => null),
         mergeRequested: false,
@@ -80,10 +91,11 @@ export function reopen(ticket, holder) {
     };
 }
 
-export function done(ticket) {
+/** `base` is the branch Done merges into (the ticket's baseBranch, else its repo's); a ticket on it has nothing to merge. */
+export function done(ticket, base = ticket?.baseBranch || 'production') {
     if (ticket.status !== 'review') throw new Error('Only a ticket in review can be done');
-    const branch = ticket.branch && ticket.branch !== 'main' && ticket.branch !== 'production' ? ticket.branch : null;
-    // Runner on the PC merges `branch` into production when mergeRequested is true.
+    const branch = ticket.branch && ticket.branch !== 'main' && ticket.branch !== 'production' && ticket.branch !== base ? ticket.branch : null;
+    // The runner on the PC merges `branch` into the base branch when mergeRequested is true.
     return {
         status: 'done',
         holder: null,
@@ -124,9 +136,10 @@ export function ideasDone(ticket, verdict) {
 }
 
 /** Who builds a follow-up after the marketing review. */
-export function devHolder(ticket) {
-    if (ticket.builder === 'be' || ticket.kind === 'BE') return 'be';
-    if (ticket.kind === 'UX') return 'qa';
+export function devHolder(ticket, project = null) {
+    const b = builderOfKind(ticket, project);
+    if (ticket.builder === 'be' || b === 'be') return 'be';
+    if (b === null) return 'qa';
     return 'fe';
 }
 
@@ -134,10 +147,10 @@ export function devHolder(ticket) {
  * Roman accepted the marketing review, or wrote his own note.
  * The ticket leaves Done and goes back to the developer.
  */
-export function buildFromIdeas(ticket) {
+export function buildFromIdeas(ticket, project = null) {
     if (!['todo', 'review', 'done'].includes(ticket.status)) throw new Error('Send the marketing idea on before work starts, in review, or when done');
     if (ticket.waiting) throw new Error('An agent is already on this ticket');
-    const holder = devHolder(ticket);
+    const holder = devHolder(ticket, project);
     return {
         status: holder === 'qa' ? 'in_qa' : 'in_progress',
         holder,
@@ -241,16 +254,21 @@ export const KIT_SKILLS = [
     'emil-design-eng', 'review-animations', 'web-interface-guidelines',
 ];
 
+/** Skills a project offers: its own list, else Elme's (a board from before projects). */
+export const kitSkillsOf = (project) => (Array.isArray(project?.kitSkills) ? project.kitSkills : KIT_SKILLS);
+
 /** The kit a run uses: the ticket's own choices over the defaults. `skills: []` lets the agent pick. */
-export function agentKit(ticket) {
+export function agentKit(ticket, project = null) {
     const k = ticket.kit || {};
-    const ui = ticket.kind !== 'BE';
+    const ui = builderOfKind(ticket, project) !== 'be';
+    const offered = kitSkillsOf(project);
     return {
         superpowers: k.superpowers ?? false,
         frontendDesign: k.frontendDesign ?? ui,
         playwright: k.playwright ?? false,
-        skills: (k.skills || []).filter((s) => KIT_SKILLS.includes(s)),
+        skills: (k.skills || []).filter((s) => offered.includes(s)),
         custom: !!ticket.kit,
+        elmeQa: offered.includes('elme-qa'),
     };
 }
 
@@ -266,17 +284,20 @@ export function kitPrompt(kit) {
     const lines = [];
     if (kit.skills.length) lines.push(`Use these project skills (read each before the step it covers): ${kit.skills.join(', ')}. Do not load other skills unless the ticket clearly needs one; say in the report which one and why.`);
     if (!kit.superpowers) lines.push('Work straight from the ticket: no brainstorming or planning ceremony, no subagents.');
-    if (!kit.playwright) lines.push('For screenshots and page checks use the elme-qa scripts (browse.mjs, smoke.sh), not a live browser tool.');
+    if (!kit.playwright) lines.push(kit.elmeQa === false
+        ? 'No live browser tool in this run: check pages with the project\'s own scripts or tests.'
+        : 'For screenshots and page checks use the elme-qa scripts (browse.mjs, smoke.sh), not a live browser tool.');
     return lines.length ? `\n\n# Agent kit\n${lines.map((l) => `- ${l}`).join('\n')}` : '';
 }
 
-const EDITABLE = ['title', 'scope', 'ref', 'qa', 'deps', 'wave', 'waveName', 'epic', 'kind'];
+const EDITABLE = ['title', 'scope', 'ref', 'qa', 'deps', 'wave', 'waveName', 'epic', 'kind', 'repo'];
 
 /** Roman edits a ticket. QA checks keep their state where the item text did not change. */
 export function editTicket(ticket, input) {
     if (ticket.waiting) throw new Error('An agent is on this ticket; edit it after the run');
     if (!String(input.title ?? ticket.title).trim()) throw new Error('Title is required');
     if (input.kind && input.kind !== ticket.kind && ticket.status !== 'todo') throw new Error('Kind can change only before work starts');
+    if (input.repo !== undefined && (input.repo || '') !== (ticket.repo || '') && ticket.branch) throw new Error('Repo can change only before the ticket has a branch');
     const patch = {};
     for (const k of EDITABLE) if (input[k] !== undefined) patch[k] = typeof input[k] === 'string' ? input[k].trim() : input[k];
     if (patch.qa) {
