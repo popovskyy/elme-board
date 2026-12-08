@@ -95,8 +95,50 @@ function rebuildBuiltFile(repo, ref, rebuild) {
   git('add', '--', file);
 }
 
-export function releaseTicket({ repo, branch, base, remote, push, staging, ticket, rebuild }) {
+/** A rebuild given as data ({file, cmd, cwd}, from the project settings): `cmd` runs in bash in `cwd` of the repo. */
+export function rebuildFrom(spec) {
+  if (!spec?.file || !spec?.cmd) return null;
+  return {
+    file: spec.file,
+    run: (repo) => execFileSync('bash', ['-c', spec.cmd], {
+      cwd: path.join(repo, spec.cwd || '.'), stdio: ['ignore', 'pipe', 'pipe'], timeout: 5 * 60 * 1000, maxBuffer: 64 * 1024 * 1024,
+    }),
+  };
+}
+
+/** Folders where a branch is checked out (`git worktree list`), other than `repo`. */
+export function checkedOutElsewhere(repo, branch) {
+  const { git } = gitIn(repo);
+  const here = path.resolve(repo);
+  const out = [];
+  let dir = null;
+  for (const line of git('worktree', 'list', '--porcelain').split('\n')) {
+    if (line.startsWith('worktree ')) dir = line.slice(9);
+    else if (line === `branch refs/heads/${branch}` && dir && path.resolve(dir) !== here) out.push(dir);
+  }
+  return out;
+}
+
+/**
+ * `detached`: the repo is the runner's own base worktree. The base branch is never checked out there (it may be
+ * checked out nowhere, and must not be taken from anyone): the merge happens on a detached HEAD and the branch ref
+ * is then moved with update-ref, only from the sha it had. A base checked out in another folder is refused, because
+ * moving it would change that folder's files under its owner.
+ */
+export function releaseTicket({ repo, branch, base, remote, push, staging, ticket, rebuild, detached = false }) {
   const { git, ok } = gitIn(repo);
+  if (detached) {
+    const busy = checkedOutElsewhere(repo, base);
+    if (busy.length) throw new Error(`\`${base}\` is checked out in ${busy.join(', ')}, so the runner does not move it. Switch that folder to another branch, then press Retry merge.`);
+  }
+  const B = detached ? 'HEAD' : base; // the commit the base branch is being built on
+  let baseSha = null;
+  const keep = () => { // detached: move the base branch to what HEAD now is, only if nobody moved it meanwhile
+    if (!detached) return;
+    const head = git('rev-parse', 'HEAD');
+    if (head !== baseSha) git('update-ref', '-m', `board: ${ticket.id}`, `refs/heads/${base}`, head, baseSha);
+    baseSha = head;
+  };
   const result = { merged: null, pushed: false, staging: { state: 'off', how: null, sha: null }, rebuilt: [], error: null };
 
   if (git('status', '--porcelain', '--untracked-files=no')) {
@@ -104,19 +146,24 @@ export function releaseTicket({ repo, branch, base, remote, push, staging, ticke
   }
   const online = ok('remote', 'get-url', remote) && ok('fetch', '--prune', remote);
   if (push && !online) throw new Error(`Cannot reach \`${remote}\`, so nothing was merged. Press Done again when it answers.`);
-  git('checkout', '-q', base);
+  if (detached) {
+    if (!ok('rev-parse', '--verify', '--quiet', `refs/heads/${base}`)) throw new Error(`Branch \`${base}\` not found on the PC.`);
+    baseSha = git('rev-parse', `refs/heads/${base}`);
+    git('checkout', '-q', '--detach', baseSha);
+  } else git('checkout', '-q', base);
   const onServer = `refs/remotes/${remote}/${base}`;
-  if (online && ok('rev-parse', '--verify', '--quiet', onServer) && !ok('merge-base', '--is-ancestor', onServer, base)) {
-    if (!ok('merge-base', '--is-ancestor', base, onServer)) {
+  if (online && ok('rev-parse', '--verify', '--quiet', onServer) && !ok('merge-base', '--is-ancestor', onServer, B)) {
+    if (!ok('merge-base', '--is-ancestor', B, onServer)) {
       throw new Error(`Local \`${base}\` and \`${remote}/${base}\` have diverged. Fix it by hand (git log ${remote}/${base}..${base}), then retry.`);
     }
     git('merge', '-q', '--ff-only', onServer);
+    keep();
   }
   if (!ok('rev-parse', '--verify', '--quiet', `refs/heads/${branch}`)) throw new Error(`Branch \`${branch}\` not found on the PC.`);
   // A branch with no common history would drag the whole old history into the base branch and, on push, into the company repo.
-  if (!ok('merge-base', base, branch)) throw new Error(`Branch \`${branch}\` has no common history with \`${base}\`: it cannot be merged.`);
+  if (!ok('merge-base', B, branch)) throw new Error(`Branch \`${branch}\` has no common history with \`${base}\`: it cannot be merged.`);
   if (push && ok('rev-parse', '--verify', '--quiet', onServer)) {
-    const strangers = git('log', '--format=%H%x09%s', `${onServer}..${base}`).split('\n').filter(Boolean)
+    const strangers = git('log', '--format=%H%x09%s', `${onServer}..${B}`).split('\n').filter(Boolean)
       .map((line) => line.split('\t'))
       .filter(([sha, subject]) => !subject.startsWith(`Merge ${ticket.id}:`) && !ok('merge-base', '--is-ancestor', sha, branch));
     if (strangers.length) {
@@ -130,8 +177,9 @@ export function releaseTicket({ repo, branch, base, remote, push, staging, ticke
     if (mergeRebuilding({ repo, ref, message, rebuild, noFastForward: true }).rebuilt) result.rebuilt.push(label);
   };
 
-  if (!ok('merge-base', '--is-ancestor', branch, base)) merge(branch, `Merge ${ticket.id}: ${ticket.title}`, base);
-  result.merged = git('rev-parse', base);
+  if (!ok('merge-base', '--is-ancestor', branch, B)) merge(branch, `Merge ${ticket.id}: ${ticket.title}`, base);
+  keep();
+  result.merged = git('rev-parse', B);
 
   if (!push) return result;
   if (staging) result.staging = { state: 'skipped', how: null, sha: null };
@@ -161,7 +209,7 @@ export function releaseTicket({ repo, branch, base, remote, push, staging, ticke
         git('push', '-q', remote, `HEAD:refs/heads/${staging}`);
         result.staging = { state: 'updated', how: 'merge', sha: git('rev-parse', 'HEAD') };
       } finally {
-        git('checkout', '-q', base);
+        if (detached) git('checkout', '-q', '--detach', result.merged); else git('checkout', '-q', base);
       }
     }
   } catch (e) {

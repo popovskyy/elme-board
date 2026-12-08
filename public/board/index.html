@@ -197,6 +197,8 @@ h1 span { font: 500 15px/14px var(--font); letter-spacing: .5px; }
 }
 .pc-status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
 .pc-status.online .dot { background: var(--ok-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok-text) 25%, transparent); }
+.pc-status.online.warn .dot { background: var(--rg-progress); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rg-progress) 30%, transparent); }
+.pc-status.warn .txt { color: var(--warn-text); }
 .pc-status.offline .dot { background: var(--warn-text); }
 .pc-status .ico { width: 16px; height: 16px; }
 .pc-status.offline { border-color: color-mix(in srgb, var(--st-blocked) 50%, var(--line)); }
@@ -942,9 +944,14 @@ function renderPcStatus() {
   const nameOf = (id) => PROJECTS.find((x) => x.id === id)?.name || id;
   const busy = Object.entries(slots).filter(([, v]) => v);
   const list = (PROJECTS.length ? PROJECTS.map((x) => x.id) : Object.keys(slots)).map((id) => `${nameOf(id)}: ${slots[id] || '—'}`);
-  el.title = on ? `PC runner · ${list.join(' · ')}` : 'PC runner heartbeat';
+  // Warnings: reports the runner could not send yet, and its stashes of this project piling up (each is someone's lost work).
+  const pending = state.runnerStatus?.pendingReports || 0;
+  const stashes = state.runnerStatus?.stashes?.[PID] || 0;
+  const warns = [pending ? `${pending} report${pending > 1 ? 's' : ''} waiting on the PC` : '', stashes > 5 ? `${stashes} runner stashes (git stash list)` : ''].filter(Boolean);
+  el.classList.toggle('warn', on && warns.length > 0);
+  el.title = on ? [`PC runner · ${list.join(' · ')}`, ...warns].join('\n') : 'PC runner heartbeat';
   el.querySelector('.txt').textContent = on
-    ? (busy.length ? `PC online · ${busy.map(([id, v]) => (PROJECTS.length > 1 ? `${nameOf(id)}: ${v}` : v)).join(' · ')}` : 'PC online')
+    ? (busy.length ? `PC online · ${busy.map(([id, v]) => (PROJECTS.length > 1 ? `${nameOf(id)}: ${v}` : v)).join(' · ')}` : 'PC online') + (warns.length ? ` · ⚠ ${warns.join(' · ')}` : '')
     : (q ? `PC offline · queued ${q}` : 'PC offline');
 }
 // Light switch. The press stores a wish; the PC runner applies it within ~10 s and reports `actual`; until then the button pulses.

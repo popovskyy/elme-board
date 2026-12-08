@@ -111,6 +111,8 @@ export type RunnerStatus = {
   limitedUntil: Partial<Record<Runner, number>>;
   /** Reports the runner could not deliver yet (board unreachable), waiting in its local queue. */
   pendingReports?: number;
+  /** Runner stashes per project (`board:<project>:<ticket>`); the page warns above 5. */
+  stashes?: Record<string, number>;
 };
 
 export type KindDef = { id: string; builder: 'fe' | 'be' | null; label?: string };
@@ -257,5 +259,6 @@ export function normalizeRunnerStatus(raw: Partial<RunnerStatus> & { lastSeenAt:
     slots,
     limitedUntil: raw.limitedUntil || {},
     ...(raw.pendingReports ? { pendingReports: raw.pendingReports } : {}),
+    ...(raw.stashes && Object.keys(raw.stashes).length ? { stashes: raw.stashes } : {}),
   };
 }

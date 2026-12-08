@@ -13,6 +13,7 @@ export async function POST(req: Request) {
       lastSeenAt: Date.now(), host: body.host, busyWith: body.busyWith ?? null,
       slots: body.slots as RunnerStatus['slots'], limitedUntil: body.limitedUntil || {},
       pendingReports: Number(body.pendingReports) || 0,
+      stashes: body.stashes && typeof body.stashes === 'object' ? body.stashes : undefined,
     });
     return { ok: true };
   });
