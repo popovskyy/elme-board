@@ -7,15 +7,31 @@
 <meta name="theme-color" content="#E9EDE3">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Elme Board">
+<meta name="apple-mobile-web-app-title" content="Board">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="application-name" content="Elme Board">
-<meta name="description" content="Elme Hyvä port roadmap — run tickets from your phone">
+<meta name="application-name" content="Board">
+<meta name="description" content="Project boards — run tickets from your phone">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" id="favicon">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png">
-<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}body{margin:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}img{max-width:100%}[hidden]{display:none!important}</style>
+<script>
+/* Before the first paint: the last theme of this project (cached by the page) and the light / dark choice, so there is no flash. */
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('p') || localStorage.getItem('board-last-project') || 'elme';
+    if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(q)) q = 'elme';
+    var m = localStorage.getItem('board-' + q + '-mode') || 'system';
+    var dark = m === 'dark' || (m === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    var root = document.documentElement;
+    root.dataset.theme = dark ? 'dark' : 'light';
+    root.dataset.project = q;
+    var css = localStorage.getItem('board-' + q + '-theme-css');
+    if (css) { var s = document.createElement('style'); s.id = 'project-theme'; s.textContent = css; document.head.appendChild(s); }
+  } catch (e) { /* private mode: default look */ }
+})();
+</script>
+<style>:root{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}body{margin:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}img{max-width:100%}[hidden]{display:none!important}</style>
 <script src="/board/db-shim.js"></script>
 </head>
 <body>
@@ -47,10 +63,15 @@
   <symbol id="i-download" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-archive" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v4H4zM5 9v10h14V9M10 13h4"/></symbol>
   <symbol id="i-cursor" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4.5 18.5 12 11.2 13.4 8.6 20z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="currentColor" d="M12 4a8 8 0 0 1 0 16z"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path stroke-linejoin="round" d="M12 3.5 14 5l2.4-.3 1 2.2 2.2 1L19.3 10.3 20.5 12l-1.2 1.7.3 2.4-2.2 1-1 2.2L14 19 12 20.5 10 19l-2.4.3-1-2.2-2.2-1 .3-2.4L3.5 12l1.2-1.7L4.4 8l2.2-1 1-2.2L10 5z"/></g></symbol>
 </svg>
-<title>Elme Board</title>
+<title>Board</title>
 <style>
-/* Elme palette tuned for a tool: warm paper, sage band, olive actions, muted status fills that all read with charcoal text. */
+/* Default look (Sage, light) until the project theme loads: lib/themes.mjs writes every variable below for each preset and mode into <style id="project-theme">. */
 @font-face { font-family: Karla; src: url("/fonts/Karla-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: Karla; src: url("/fonts/Karla-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
 @font-face { font-family: Karla; src: url("/fonts/Karla-SemiBold.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
@@ -85,10 +106,21 @@
   --rg-blocked: #C4573D;
   --rg-done: #55644A;
   --shadow: 0 1px 2px rgb(47 46 42 / .05);
+  --shadow-hover: 0 10px 24px rgb(58 57 53 / .1);
   --warn-text: #9E3F2A;
   --ok-text: #55644A;
+  --code-bg: #1D211B;
+  --code-fg: #ECEDE6;
+  --scrim: rgb(0 0 0 / .45);
+  --bot-claude: #D97757;
+  --bot-cursor-fg: #FFFFFF;
+  --bot-cursor-bg: #1B1B1B;
+  --mark-bg: #55644A;
+  --on-mark: #FFFFFF;
+  color-scheme: light;
   --font: Karla, ui-sans-serif, system-ui, sans-serif;
-  --display: "DM Serif Display", Georgia, serif;
+  --display-fallback: "DM Serif Display", Georgia, serif;
+  --display: var(--display-fallback);
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --tap: 50px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -118,6 +150,46 @@ header.top {
 h1 { margin: 0; font: 400 32px/35px var(--display); text-wrap: balance; display: flex; align-items: baseline; gap: 10px; }
 h1 span { font: 500 15px/14px var(--font); letter-spacing: .5px; }
 .sub { color: var(--muted); font-size: 14px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Project switcher: the coloured mark says at a glance which project this is. */
+.projsw { position: relative; }
+.proj-btn { display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 4px 8px 4px 0; text-align: left; color: var(--fg); min-height: 48px; }
+.proj-btn:hover .pname b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.pmark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--mark-bg); color: var(--on-mark); font: 700 18px/1 var(--font); letter-spacing: -.02em; box-shadow: 0 0 0 3px color-mix(in srgb, var(--mark-bg) 22%, transparent); }
+.pmark.sm { width: 26px; height: 26px; border-radius: 7px; font-size: 12px; box-shadow: none; }
+.pname { display: grid; gap: 2px; }
+.pname b { font: 400 30px/32px var(--display); font-weight: 400; }
+.pname .sub:empty { display: none; }
+.proj-btn .ico { width: 18px; height: 18px; color: var(--muted); }
+.proj-menu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 280px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-hover); padding: 6px; display: grid; gap: 2px; }
+.proj-menu button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 10px; min-height: 44px; text-align: left; color: var(--fg); font-weight: 600; }
+.proj-menu button:hover, .proj-menu button:focus-visible { background: var(--surface-2); }
+.proj-menu button[aria-current="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.proj-menu button small { margin-left: auto; color: var(--muted); font-weight: 500; }
+.proj-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+.proj-menu .ico { width: 18px; height: 18px; flex: none; }
+.proj-menu button > .ico { margin-inline: 4px; color: var(--muted); }
+.theme-seg button { padding: 8px 10px; min-height: 40px; display: inline-flex; align-items: center; gap: 6px; }
+.theme-seg .ico { width: 16px; height: 16px; }
+.chip.repo { font-family: var(--mono); font-size: 12px; }
+/* Project dialog: live preview of the theme in both modes. */
+.pv-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pv { border: 1px solid var(--pv-line); background: var(--pv-bg); color: var(--pv-fg); font-size: 13px; overflow: hidden; }
+.pv-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--pv-band); border-bottom: 1px solid var(--pv-line); }
+.pv-head .pmark { width: 24px; height: 24px; border-radius: 6px; font-size: 11px; box-shadow: none; }
+.pv-head b { font: 400 16px/1 var(--display); }
+.pv-row { display: flex; align-items: center; gap: 8px; margin: 8px 10px; padding: 8px; background: var(--pv-surface); border: 1px solid var(--pv-line); }
+.pv-row .st { padding: 2px 8px; font-weight: 700; font-size: 12px; color: var(--pv-ink); }
+.pv-row .go { margin-left: auto; padding: 4px 10px; font-weight: 700; background: var(--pv-accent); color: var(--pv-on-accent); }
+.pv-row .mut { color: var(--pv-muted); }
+.repos { display: grid; gap: 10px; }
+.repo-card { border: 1px solid var(--line); padding: 10px; display: grid; gap: 8px; background: var(--surface-2); }
+.repo-card .row2, .repo-card .row3 { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
+.repo-card .row3 { grid-template-columns: 1fr 1fr 1fr; }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.presets button { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; min-height: 40px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-weight: 600; }
+.presets button[aria-pressed="true"] { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
+.presets .sw { width: 16px; height: 16px; border-radius: 4px; }
 .pc-status {
   display: inline-flex; align-items: center; gap: 8px; margin-left: auto;
   background: var(--surface); border: 1px solid var(--line); border-radius: 0;
@@ -171,7 +243,7 @@ h1 span { font: 500 15px/14px var(--font); letter-spacing: .5px; }
 @media (prefers-reduced-motion: no-preference) { .chip.work::before { animation: pulse 1.4s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .25; } } }
 .runbox { background: var(--surface-2); border: 1px solid var(--line); border-radius: 0; padding: 12px; display: grid; gap: 10px; }
 .runbox .runhead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
-.runbox pre { margin: 0; max-height: 240px; overflow: auto; padding: 12px; border-radius: 0; background: #1d211b; color: #ecede6; font: 12px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.runbox pre { margin: 0; max-height: 240px; overflow: auto; padding: 12px; border-radius: 0; background: var(--code-bg); color: var(--code-fg); font: 12px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; }
 .runner-pick { display: grid; gap: 8px; margin-bottom: 4px; }
 .runner-pick .label { font-size: 13px; font-weight: 700; color: var(--muted); }
 
@@ -281,8 +353,8 @@ h1 span { font: 500 15px/14px var(--font); letter-spacing: .5px; }
 .agent .anote { color: var(--muted); font-size: 12px; white-space: nowrap; }
 
 @property --mark-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-.bot { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; color: #D97757; }
-.bot-cursor { color: #FFFFFF; background: #1B1B1B; border-color: #1B1B1B; }
+.bot { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; color: var(--bot-claude); }
+.bot-cursor { color: var(--bot-cursor-fg); background: var(--bot-cursor-bg); border-color: var(--bot-cursor-bg); }
 .bot svg { width: 19px; height: 19px; display: block; }
 /* The frame is the tile's own outline: same shape, same size, 2px thick. */
 .aring { position: absolute; inset: -1px; border-radius: 9px; border: 2px solid transparent; pointer-events: none; }
@@ -455,7 +527,7 @@ td.upd { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant
 .jump button i { font-style: normal; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--cc); }
 
 /* Panel */
-.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / .45); z-index: 20; }
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 20; }
 aside.panel {
   position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100%); z-index: 21; background: var(--surface);
   border-left: 1px solid var(--line); display: flex; flex-direction: column;
@@ -559,6 +631,8 @@ html.panel-open, html.panel-open body { overflow: hidden; }
   body { font-size: 17px; }
   header.top { position: sticky; gap: 12px; padding-block: 12px 0; }
   h1 { font-size: 26px; }
+  .pname b { font-size: 24px; line-height: 26px; }
+  .pmark { width: 34px; height: 34px; font-size: 15px; }
   h1 svg { width: 24px; height: 24px; }
   .sub { display: none; }
   .pc-status { width: 100%; margin-left: 0; justify-content: center; min-height: 44px; font-size: 14px; }
@@ -634,7 +708,7 @@ html.panel-open, html.panel-open body { overflow: hidden; }
   @keyframes slide { from { transform: translateX(16px); opacity: .6; } }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .mitem:hover, .card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 10px 24px rgb(58 57 53 / .1); }
+  .mitem:hover, .card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: var(--shadow-hover); }
   .btn:hover:not(:disabled), .counter:hover:not(:disabled), .jump button:hover, .close:hover { transform: translateY(-1px); }
   .btn:hover:not(:disabled):active, .mitem:hover:active, .card:hover:active, .counter:hover:active { transform: translateY(-1px) scale(0.97); }
   .tabs button:hover { color: var(--fg); }
@@ -649,8 +723,17 @@ html.panel-open, html.panel-open body { overflow: hidden; }
 
 <header class="top">
   <div class="titlerow">
-    <h1>Elme <span>Board</span></h1>
-    <span class="sub">Hyvä port roadmap</span>
+    <div class="projsw">
+      <button class="proj-btn" id="proj-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="proj-menu">
+        <span class="pmark" id="proj-mark" aria-hidden="true"></span>
+        <span class="pname"><b id="proj-name">Board</b><span class="sub" id="proj-sub"></span></span>
+        <svg class="ico" aria-hidden="true"><use href="#i-chevron"/></svg>
+      </button>
+      <div class="proj-menu" id="proj-menu" role="menu" hidden></div>
+    </div>
+    <div class="seg theme-seg" id="theme-seg" role="group" aria-label="Colour theme">
+      <button type="button" data-mode="system" aria-pressed="false" title="Follow the system"><svg class="ico" aria-hidden="true"><use href="#i-auto"/></svg><span>Auto</span></button><button type="button" data-mode="light" aria-pressed="false" title="Light"><svg class="ico" aria-hidden="true"><use href="#i-sun"/></svg><span class="vh">Light</span></button><button type="button" data-mode="dark" aria-pressed="false" title="Dark"><svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg><span class="vh">Dark</span></button>
+    </div>
     <div class="agents" id="agents" aria-label="Agents"></div>
     <div class="pc-status" id="pc-status" title="PC runner heartbeat"><svg class="ico" aria-hidden="true"><use href="#i-monitor"/></svg><span class="dot" aria-hidden="true"></span><span class="txt">Checking PC…</span></div>
     <button class="light-btn" id="light" type="button" aria-pressed="false" disabled title="Light: waiting for the PC"><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg><span class="txt">Light</span></button>
@@ -675,7 +758,7 @@ html.panel-open, html.panel-open body { overflow: hidden; }
       <input id="search" type="search" placeholder="Search tickets…  ( / )" aria-label="Search tickets">
       <select id="epic" aria-label="Epic"><option value="">All epics</option></select>
       <select id="kind" aria-label="Ticket kind">
-        <option value="">All kinds</option><option value="FE">FE</option><option value="UX">UX</option><option value="BE">BE</option>
+        <option value="">All kinds</option>
       </select>
       <select id="status" aria-label="Status">
         <option value="">All statuses</option><option value="todo">To do</option><option value="in_progress">In progress</option><option value="in_qa">In QA</option><option value="review">Review</option><option value="blocked">Blocked</option><option value="done">Done</option><option value="archived">Archived</option>
@@ -696,7 +779,35 @@ html.panel-open, html.panel-open body { overflow: hidden; }
 <div class="toast" id="toast" hidden role="status"></div>
 
 <script type="module">
-import { ENABLED_RUNNERS, runnerOf, otherRunner, agentKit, KIT_PLUGINS, KIT_SKILLS, assign, block, answer, done, reopen, requestIdeas, buildFromIdeas, devHolder, requestSeo, queued, runNext, cancelQueue, archive, unarchive, editTicket } from '/board/logic.js';
+import { ENABLED_RUNNERS, runnerOf, otherRunner, agentKit as agentKitRaw, KIT_PLUGINS, kitSkillsOf, builderOfKind, assign as assignRaw, block, answer, done as doneRaw, reopen as reopenRaw, requestIdeas, buildFromIdeas as buildFromIdeasRaw, devHolder as devHolderRaw, requestSeo, queued, runNext, cancelQueue, archive, unarchive, editTicket } from '/board/logic.js';
+import { DEFAULT_KINDS, normalizeProject, repoOf, prefKey } from '/board/projects.js';
+import { PRESETS, themeCss, markDataUrl, themeVars } from '/board/themes.js';
+
+/* Project: the page shows one project at a time (?p=<id>, else the last one). db-shim.js scopes every API call to it. */
+const PID = window.boardProjectId || 'elme';
+let PROJECT = { id: PID, name: PID === 'elme' ? 'Elme' : PID, subtitle: '', kinds: DEFAULT_KINDS, roles: ['fe', 'be', 'qa', 'idea', 'seo'], repos: [], theme: { preset: PID === 'elme' ? 'sage' : 'slate', mark: '' } };
+let PROJECTS = [];
+// The status rules, bound to this project's kinds and base branches.
+const assign = (t, h) => assignRaw(t, h, PROJECT);
+const reopen = (t, h) => reopenRaw(t, h, PROJECT);
+const devHolder = (t) => devHolderRaw(t, PROJECT);
+const buildFromIdeas = (t) => buildFromIdeasRaw(t, PROJECT);
+const agentKit = (t) => agentKitRaw(t, PROJECT);
+const done = (t) => doneRaw(t, baseFor(t));
+const builderOf = (t) => builderOfKind(t, PROJECT);
+const qaOnly = (t) => builderOf(t) === null;
+const kindIds = () => (PROJECT.kinds?.length ? PROJECT.kinds : DEFAULT_KINDS).map((k) => k.id);
+const hasRole = (r) => (PROJECT.roles || []).includes(r);
+/** The branch Done merges this ticket into: its snapshot, else its repo's base. */
+const baseFor = (t) => t?.baseBranch || repoOf(PROJECT, t)?.baseBranch || (PID === 'elme' ? 'production' : 'main');
+const multiRepo = () => (PROJECT.repos || []).length > 1;
+/** Saved page preferences belong to one project: board-<id>-<key>. Elme reads its keys from before projects once. */
+const LS = {
+  get(k, d = null) { try { const v = localStorage.getItem(prefKey(PID, k)); if (v !== null) return v; if (PID === 'elme') return localStorage.getItem(`elme-board-${k}`) ?? d; return d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(prefKey(PID, k), v); } catch { /* private mode */ } },
+};
+try { localStorage.setItem('board-last-project', PID); } catch {}
+
 
 const STATUS = {
   todo: { label: 'To do', c: '--st-todo' },
@@ -720,12 +831,12 @@ const GROUPS = [
 ];
 
 const state = { tickets: new Map(), decisions: new Map(), view: 'table', group: 'plan', q: '', kind: '', epic: '', status: '', who: '', wave: 0, hideDone: true, openWaves: new Set(), focus: '', open: null, log: null, canWrite: true, runs: {}, runnerStatus: null, lights: null, pickRunner: 'claude' };
-try { const r = localStorage.getItem('elme-board-runner'); if (r === 'claude' || r === 'cursor') state.pickRunner = r; } catch {}
-try { state.hideDone = localStorage.getItem('elme-board-hide-done') !== '0'; } catch {}
+{ const r = LS.get('runner'); if (r === 'claude' || r === 'cursor') state.pickRunner = r; }
+state.hideDone = LS.get('hide-done') !== '0';
 // The overview pick (status arc, plan stage) and its folded state survive a reload.
-try { const pk = JSON.parse(localStorage.getItem('elme-board-pick') || '{}'); if (['todo', 'in_progress', 'in_qa', 'review', 'blocked', 'done'].includes(pk.status)) state.status = pk.status; if (Number(pk.wave) > 0) state.wave = Number(pk.wave); } catch {}
-try { const o = localStorage.getItem('elme-board-overview'); state.ovMini = o ? o === 'mini' : matchMedia('(max-width: 720px)').matches; } catch { state.ovMini = false; }
-function savePick() { try { localStorage.setItem('elme-board-pick', JSON.stringify({ status: RING[state.status] ? state.status : '', wave: state.wave })); } catch {} }
+try { const pk = JSON.parse(LS.get('pick') || '{}'); if (['todo', 'in_progress', 'in_qa', 'review', 'blocked', 'done'].includes(pk.status)) state.status = pk.status; if (Number(pk.wave) > 0) state.wave = Number(pk.wave); } catch {}
+try { const o = LS.get('overview'); state.ovMini = o ? o === 'mini' : matchMedia('(max-width: 720px)').matches; } catch { state.ovMini = false; }
+function savePick() { LS.set('pick', JSON.stringify({ status: RING[state.status] ? state.status : '', wave: state.wave })); }
 const narrow = matchMedia('(max-width: 720px)');
 const FOCUS = {
   mine: (t) => t.status === 'review' || t.status === 'blocked',
@@ -784,7 +895,7 @@ function deps(t) {
 function depDone(id) { const d = state.tickets.get(id); return d?.status === 'done' || !!d?.archived; }
 function isReady(t) {
   if (t.status !== 'todo' || t.archived) return false;
-  const need = t.kind === 'UX' ? (t.extends || []) : (t.deps || []);
+  const need = qaOnly(t) ? (t.extends || []) : (t.deps || []);
   return need.every(depDone) && (t.decisions || []).every((d) => state.decisions.get(d)?.status === 'decided');
 }
 function runnerLabel(t) { return runnerOf(t) === 'cursor' ? 'Cursor' : 'Claude'; }
@@ -809,8 +920,8 @@ function rerunHolder(t) {
   const prev = t.prev?.holder;
   if (prev === 'fe' || prev === 'be' || prev === 'qa') return prev;
   if (t.holder === 'fe' || t.holder === 'be' || t.holder === 'qa') return t.holder;
-  if (t.kind === 'UX') return 'qa';
-  return t.kind === 'BE' || t.builder === 'be' ? 'be' : 'fe';
+  if (qaOnly(t)) return 'qa';
+  return builderOf(t) === 'be' || t.builder === 'be' ? 'be' : 'fe';
 }
 // Compare with the server clock (board:meta carries serverNow), not the phone clock: skew made the status flap.
 function pcOnline() {
@@ -826,8 +937,14 @@ function renderPcStatus() {
   el.classList.toggle('online', on);
   el.classList.toggle('offline', !on);
   const q = queuedCount();
+  // One slot per project: "PC online · Elme: FE-104 · Price Board: —". The full list is in the tooltip.
+  const slots = state.runnerStatus?.slots || (state.runnerStatus?.busyWith ? { elme: state.runnerStatus.busyWith } : {});
+  const nameOf = (id) => PROJECTS.find((x) => x.id === id)?.name || id;
+  const busy = Object.entries(slots).filter(([, v]) => v);
+  const list = (PROJECTS.length ? PROJECTS.map((x) => x.id) : Object.keys(slots)).map((id) => `${nameOf(id)}: ${slots[id] || '—'}`);
+  el.title = on ? `PC runner · ${list.join(' · ')}` : 'PC runner heartbeat';
   el.querySelector('.txt').textContent = on
-    ? (state.runnerStatus?.busyWith ? `PC online · ${state.runnerStatus.busyWith}` : 'PC online')
+    ? (busy.length ? `PC online · ${busy.map(([id, v]) => (PROJECTS.length > 1 ? `${nameOf(id)}: ${v}` : v)).join(' · ')}` : 'PC online')
     : (q ? `PC offline · queued ${q}` : 'PC offline');
 }
 // Light switch. The press stores a wish; the PC runner applies it within ~10 s and reports `actual`; until then the button pulses.
@@ -868,7 +985,7 @@ function kitBox(t) {
   const on = Object.keys(KIT_PLUGINS).filter((k) => kit[k]).map((k) => KIT_PLUGINS[k].label);
   const sum = `${on.length ? on.join(' + ') : 'No plugins'} · ${kit.skills.length ? `${kit.skills.length} skill${kit.skills.length === 1 ? '' : 's'}` : 'agent picks skills'}${kit.custom ? '' : ' (default)'}`;
   const plug = Object.entries(KIT_PLUGINS).map(([k, p]) => `<label class="check"><input type="checkbox" data-kit-plugin="${k}"${kit[k] ? ' checked' : ''}><span>${p.label} <small>${p.hint}</small></span></label>`).join('');
-  const skills = KIT_SKILLS.map((s) => `<label class="kskill"><input type="checkbox" data-kit-skill="${s}"${kit.skills.includes(s) ? ' checked' : ''}><span>${s}</span></label>`).join('');
+  const skills = kitSkillsOf(PROJECT).map((s) => `<label class="kskill"><input type="checkbox" data-kit-skill="${s}"${kit.skills.includes(s) ? ' checked' : ''}><span>${s}</span></label>`).join('');
   return `<details class="more kit"${state.kitOpen ? ' open' : ''}><summary>Agent kit <small>${esc(sum)}</small></summary>
     <div class="kitgrid">${plug}</div>
     <div class="label">Skills to use <small>none ticked: the agent chooses</small></div><div class="kskills">${skills}</div>
@@ -1159,7 +1276,8 @@ function renderCounters() {
   ].join('');
   renderPcStatus();
   // Tab title and the installed app icon carry what waits for Roman.
-  document.title = mine ? `(${mine}) Elme Board` : 'Elme Board';
+  const ttl = `${PROJECT.theme?.mark ? `${PROJECT.theme.mark} ` : ''}${PROJECT.name}`;
+  document.title = mine ? `(${mine}) ${ttl}` : ttl;
   try { mine ? navigator.setAppBadge?.(mine) : navigator.clearAppBadge?.(); } catch {}
   $('#hide-done').setAttribute('aria-pressed', String(state.hideDone));
   const epics = [...new Set(all.sort((a, b) => a.order - b.order).map((t) => t.epic))];
@@ -1234,7 +1352,7 @@ function renderTable() {
     return `<section class="group">${head}
       <div class="tablewrap" style="--gc:var(${c})"><table><thead><tr><th>Ticket</th><th>${state.group === 'plan' ? 'Epic' : 'Plan'}</th><th>Holder</th><th>Status</th><th>Depends on</th><th>Updated</th></tr></thead><tbody>
       ${rows.map((t) => `<tr class="row" tabindex="0" draggable="${state.canWrite && !narrow.matches}" data-id="${esc(t.id)}">
-        <td class="title"><div class="t">${ticketRing(t)}<span class="seq">#${t.seq ?? '–'}</span><span class="mono">${esc(t.id)}</span><span>${esc(t.title)}</span>${badges(t)}${qaMini(t)}${unlocksChip(t)}</div></td>
+        <td class="title"><div class="t">${ticketRing(t)}<span class="seq">#${t.seq ?? '–'}</span><span class="mono">${esc(t.id)}</span><span>${esc(t.title)}</span>${multiRepo() ? `<span class="chip repo" title="Repo">${esc(repoOf(PROJECT, t)?.key || '')}</span>` : ''}${badges(t)}${qaMini(t)}${unlocksChip(t)}</div></td>
         <td>${esc(state.group === 'plan' ? t.epic : (t.wave ? t.wave + ' · ' + (t.waveName || stageName(t.wave)) : t.epic))}</td><td>${t.waiting ? holderTool(t) : holder(t.holder)}</td>
         <td class="statuscell">${statusCell(t.archived ? 'archived' : t.status)}</td><td>${deps(t)}</td><td class="upd">${when(t.updatedAt)}</td></tr>`).join('')}
       </tbody></table></div></section>`;
@@ -1373,7 +1491,7 @@ function weeklyReport() {
   const line = (t) => `- ${t.id} ${t.title}`;
   const block = (title, list) => list.length ? [`${title} (${list.length}):`, ...list.map(line), ''] : [];
   const day = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(f.now));
-  const out = [`Elme Board, week to ${day}`, `Done: ${f.done} of ${f.all.length} (${Math.round(f.done / Math.max(1, f.all.length) * 100)}%)`, '',
+  const out = [`${PROJECT.name}, week to ${day}`, `Done: ${f.done} of ${f.all.length} (${Math.round(f.done / Math.max(1, f.all.length) * 100)}%)`, '',
     ...block('Closed this week', f.closed), ...block('With agents now', f.working), ...block('Waiting for Roman', f.mine), ...block('No movement for 3+ days', f.stuck)];
   if (state.stats?.runs?.length) {
     const week = toolFacts(state.stats.runs.filter((r) => f.now - r.startedAt < 7 * DAY)).filter((x) => x.runs);
@@ -1410,7 +1528,7 @@ function runFactsHtml(t) {
   const runs = runsFor(t.id).slice(0, 8);
   if (!runs.length) return '';
   const dur = (r) => { const ms = (r.endedAt || Date.now()) - (r.startedAt || Date.now()); const m = Math.round(ms / 60000); return m < 1 ? '<1 min' : `${m} min`; };
-  const rows = runs.map((r) => `<li><strong>${esc(r.runner)}</strong> · ${esc(r.role)} · <span class="run-${esc(r.status)}">${esc(r.status)}</span>${r.exitCode == null || r.exitCode === '' ? '' : ` · exit ${esc(r.exitCode)}`} · ${dur(r)} · ${esc(when(r.startedAt))}<div class="by">model ${esc(r.model || 'not recorded')} · branch <code>${esc(r.branch || 'production')}</code>${r.usage ? ` · ${fmtTok(runTokens(r))} tokens · ${r.usage.turns} turns${r.usage.costUsd != null ? ` · ${fmtUsd(r.usage.costUsd)}` : ''}` : ''}</div></li>`).join('');
+  const rows = runs.map((r) => `<li><strong>${esc(r.runner)}</strong> · ${esc(r.role)} · <span class="run-${esc(r.status)}">${esc(r.status)}</span>${r.exitCode == null || r.exitCode === '' ? '' : ` · exit ${esc(r.exitCode)}`} · ${dur(r)} · ${esc(when(r.startedAt))}<div class="by">model ${esc(r.model || 'not recorded')} · branch <code>${esc(r.branch || baseFor(t))}</code>${r.usage ? ` · ${fmtTok(runTokens(r))} tokens · ${r.usage.turns} turns${r.usage.costUsd != null ? ` · ${fmtUsd(r.usage.costUsd)}` : ''}` : ''}</div></li>`).join('');
   return `<section class="sec" data-run-facts><h4>Recent runs</h4><ul class="runs">${rows}</ul></section>`;
 }
 function changesHtml(t) {
@@ -1460,7 +1578,7 @@ function renderPanel() {
   const handoff = latest('handoff');
   // Shown while the ticket is unfinished: where the last cut-off run stopped (the PC keeps the full file).
   const handoffHtml = handoff && t.status !== 'done' && (!report || handoff.at > report.at)
-    ? `<section class="sec"><h4>Where the last run stopped</h4><div class="prose">${md(handoff.text)}</div><div class="by empty">${when(handoff.at)} · full notes on the PC in <code>.roadmap/handoff/${esc(t.id)}.md</code></div></section>` : '';
+    ? `<section class="sec"><h4>Where the last run stopped</h4><div class="prose">${md(handoff.text)}</div><div class="by empty">${when(handoff.at)} · full notes on the PC in <code>${PID === 'elme' ? '.roadmap/handoff' : `.roadmap/projects/${esc(PID)}/handoff`}/${esc(t.id)}.md</code></div></section>` : '';
   const lc = { handoff: '--st-progress', seo: '--st-qa', question: '--st-blocked', answer: '--h-roman', bug: '--st-blocked', qa_report: '--st-qa', ideas: '--h-roman', log: '--line', note: '--h-roman' };
   p.innerHTML = `
     <div class="ph">
@@ -1468,8 +1586,9 @@ function renderPanel() {
       <div class="facts">${t.archived ? pill('archived') + ' ' : ''}${pill(t.status)} ${holder(t.holder)} <span class="chip tool">${esc(runnerLabel(t))}</span> <span>${esc(t.epic)}</span> <span>${esc(t.kind)}</span>
         ${t.branch ? `<span class="mono">${esc(t.branch)}</span>` : ''}${t.qaVerdict ? `<span>QA: ${esc(t.qaVerdict)}</span>` : ''}
         ${t.ideaVerdict ? `<span class="chip ${t.ideaVerdict === 'ship' ? 'ready' : 'work'}">${ico('spark')}${t.ideaVerdict === 'ship' ? 'Ship it' : 'Push further'}</span>` : ''}
-        ${t.mergeRequested ? '<span class="chip work">Merging into production…</span>' : ''}
-        ${t.mergedAt ? '<span class="chip ready">Merged to production</span>' : ''}
+        ${multiRepo() ? `<span class="chip repo">${ico('list')}${esc(repoOf(PROJECT, t)?.key || '')}</span>` : ''}
+        ${t.mergeRequested ? `<span class="chip work">Merging into ${esc(baseFor(t))}…</span>` : ''}
+        ${t.mergedAt ? `<span class="chip ready">Merged to ${esc(baseFor(t))}</span>` : ''}
         ${t.qaHandoffAt ? `<span class="chip tool">Handed to QA ${esc(when(t.qaHandoffAt))}</span>` : ''}
         ${t.mergeError ? `<span class="chip" style="color:var(--warn-text)">${t.mergedAt ? 'Not fully published' : 'Merge failed'}</span>` : ''}</div>
       ${t.archived ? '' : stepper(t)}
@@ -1485,8 +1604,8 @@ function renderPanel() {
         ${unlocksOf(t.id).length ? `<p><strong>${t.status === 'done' ? 'Was needed by' : 'Unlocks'}:</strong> ${unlocksOf(t.id).map((d) => `<button class="dep" type="button" data-goto-ticket="${esc(d)}">${esc(d)}</button>`).join('')}</p>` : ''}</div></section>
       <section class="sec"><h4>QA checklist</h4>${checks ? `<ul class="checks">${checks}</ul>` : '<p class="empty">No QA items.</p>'}</section>
       <section class="sec"><h4>QA report</h4>${report ? `<div class="prose">${md(report.text)}</div><div class="by empty">${when(report.at)}</div>` : '<p class="empty">The QA agent has not reported yet.</p>'}</section>
-      <section class="sec"><h4>SEO plan</h4>${seoReport ? `<div class="prose">${md(seoReport.text)}</div><div class="by empty">${when(seoReport.at)}</div>` : '<p class="empty">No SEO plan yet. Start the ticket with "SEO plan first", or ask for an SEO review.</p>'}</section>
-      <section class="sec"><h4>Marketing verdict</h4>${ideasReport ? `<div class="prose">${md(ideasReport.text)}</div><div class="by empty">${when(ideasReport.at)}</div>` : '<p class="empty">No marketing review yet. On a done ticket, ask for one.</p>'}</section>
+      ${hasRole('seo') || seoReport ? '' : '<!--'}<section class="sec"><h4>SEO plan</h4>${seoReport ? `<div class="prose">${md(seoReport.text)}</div><div class="by empty">${when(seoReport.at)}</div>` : '<p class="empty">No SEO plan yet. Start the ticket with "SEO plan first", or ask for an SEO review.</p>'}</section>${hasRole('seo') || seoReport ? '' : '-->'}
+      ${hasRole('idea') || ideasReport ? '' : '<!--'}<section class="sec"><h4>Marketing verdict</h4>${ideasReport ? `<div class="prose">${md(ideasReport.text)}</div><div class="by empty">${when(ideasReport.at)}</div>` : '<p class="empty">No marketing review yet. On a done ticket, ask for one.</p>'}</section>${hasRole('idea') || ideasReport ? '' : '-->'}
       ${t.status !== 'review' ? changesHtml(t) : ''}
       ${runFactsHtml(t)}
       <section class="sec"><h4>Agent log</h4>${entries.length ? `<ul class="log">${entries.map((e) => `<li style="--lc:var(${lc[e.kind] || '--line'})"><div class="lh"><span>${esc(HOLDER[e.who]?.[2] || e.who)}</span><span>${esc(e.kind.replace('_', ' '))}</span><span>${when(e.at)}</span></div><div class="prose">${md(e.text)}</div></li>`).join('')}</ul>` : '<p class="empty">Nothing yet. Start the ticket and the agent writes here.</p>'}</section>
@@ -1508,11 +1627,12 @@ function renderPanel() {
 }
 function ideaVerb(t) { return t.status === 'done' ? 'Rework' : 'Start'; }
 function ideaControls(t) {
+  if (!hasRole('idea') && !hasRole('seo')) return '';
   const verb = ideaVerb(t);
   const rework = t.ideaVerdict
     ? `<button class="btn primary rework rework-in" data-act="build" data-mode="idea">${ico('spark')}${verb} with marketing idea</button>`
     : `<button class="btn primary rework" data-act="build" data-mode="note" hidden>${ico('play')}${verb} with your note</button>`;
-  return `<details class="more"${t.ideaVerdict || latest('ideas') ? ' open' : ''}><summary>Marketing &amp; SEO review</summary><label for="idea-note">Optional note. Typing switches the button to your direction.</label><textarea id="idea-note" placeholder="Your direction, or leave this empty."></textarea><div class="btns"><button class="btn idea" data-act="ideas">${ico('spark')}Marketing review</button><button class="btn" data-act="seo">${ico('list')}SEO review</button>${rework}</div></details>`;
+  return `<details class="more"${t.ideaVerdict || latest('ideas') ? ' open' : ''}><summary>${[hasRole('idea') ? 'Marketing' : '', hasRole('seo') ? 'SEO' : ''].filter(Boolean).join(' &amp; ')} review</summary><label for="idea-note">Optional note. Typing switches the button to your direction.</label><textarea id="idea-note" placeholder="Your direction, or leave this empty."></textarea><div class="btns">${hasRole('idea') ? `<button class="btn idea" data-act="ideas">${ico('spark')}Marketing review</button>` : ''}${hasRole('seo') ? `<button class="btn" data-act="seo">${ico('list')}SEO review</button>` : ''}${rework}</div></details>`;
 }
 function queueBtns(t) {
   if (activeRunFor(t.id)) return '';
@@ -1526,13 +1646,14 @@ function actions(t) {
   if (t.archived) return `<p class="empty">Archived: hidden from the board and never queued.</p><div class="btns"><button class="btn primary" data-act="restore">${ico('rerun')}Restore</button></div>`;
   if (t.holder === 'seo' && t.waiting) return `${runnerSeg(t)}<p class="empty">${pcOnline() ? 'SEO agent writes the plan on your PC; the builder starts right after.' : 'PC offline — the SEO plan starts when the runner is back.'}</p>${queueBtns(t)}`;
   if (t.holder === 'idea' && t.waiting) return `${runnerSeg(t)}<p class="empty">${pcOnline() ? 'Marketing review on your PC.' : 'PC offline — the review starts when the runner is back.'}</p>${queueBtns(t)}`;
-  const ux = t.kind === 'UX';
+  const ux = qaOnly(t);
+  const be = builderOf(t) === 'be';
   const pick = runnerSeg(t);
   const start = ux ? `<button class="btn primary" data-act="assign" data-h="qa">${ico('play')}Send to QA</button>`
-    : `<button class="btn primary" data-act="assign" data-h="${t.kind === 'BE' ? 'be' : 'fe'}">${ico('play')}Start ${t.kind === 'BE' ? 'BE' : 'FE'}</button>`;
-  const altStart = ux ? '' : `<details class="more"><summary>Other start</summary><div class="btns"><button class="btn" data-act="assign" data-h="${t.kind === 'BE' ? 'fe' : 'be'}">${ico('play')}Start with the ${t.kind === 'BE' ? 'FE' : 'BE'} agent instead</button></div></details>`;
+    : `<button class="btn primary" data-act="assign" data-h="${be ? 'be' : 'fe'}">${ico('play')}Start ${be ? 'BE' : 'FE'}</button>`;
+  const altStart = ux ? '' : `<details class="more"><summary>Other start</summary><div class="btns"><button class="btn" data-act="assign" data-h="${be ? 'fe' : 'be'}">${ico('play')}Start with the ${be ? 'FE' : 'BE'} agent instead</button></div></details>`;
   const back = (ux ? ['qa'] : ['fe', 'be', 'qa']).map((h) => `<button class="btn" data-act="back" data-h="${h}">${ico('back')}Back to ${HOLDER[h][0]}</button>`).join('');
-  const seoFirst = t.kind !== 'BE' && !ux && !latest('seo')
+  const seoFirst = hasRole('seo') && !be && !ux && !latest('seo')
     ? `<label class="check"><input type="checkbox" id="seo-first" checked> SEO plan first (schema.org, meta, headings) — the SEO agent writes it, then the builder starts</label>` : '';
   if (t.status === 'todo') return `${pick}${seoFirst}<div class="btns">${start}</div>${altStart}${ideaControls(t)}`;
   if (t.status === 'blocked') {
@@ -1547,7 +1668,7 @@ function actions(t) {
     const rerun = (label = 'Rerun') => `<button class="btn" data-act="rerun" data-h="${h}">${ico('rerun')}${label}</button>`;
     const sw = other ? `<button class="btn" data-act="switch" data-h="${h}" data-runner="${other}">${ico(other === 'cursor' ? 'cursor' : 'spark')}Run with ${otherName}</button>` : '';
     const buttons = {
-      conflict: `<button class="btn primary" data-act="fresh" data-h="${h}">${ico('rerun')}Start over from production</button><button class="btn" data-act="resolve" data-h="${h}">${ico('play')}Agent resolves the conflict</button>`,
+      conflict: `<button class="btn primary" data-act="fresh" data-h="${h}">${ico('rerun')}Start over from ${esc(baseFor(t))}</button><button class="btn" data-act="resolve" data-h="${h}">${ico('play')}Agent resolves the conflict</button>`,
       dirty: `<button class="btn primary" data-act="stash" data-h="${h}">${ico('play')}Stash the changes and run</button>${rerun('Rerun (I cleaned up)')}`,
       deps: `<button class="btn primary" data-act="skip" data-h="${h}">${ico('play')}Run anyway</button>${rerun('Rerun (deps are done)')}`,
       decisions: `<button class="btn primary" data-act="skip" data-h="${h}">${ico('play')}Run anyway</button><button class="btn" data-act="goto-decisions">${ico('list')}Open decisions</button>${rerun()}`,
@@ -1557,8 +1678,8 @@ function actions(t) {
       cancelled: `${rerun('Queue it again')}${sw}`,
     };
     const hint = {
-      conflict: 'Start over keeps the old branch under a new name and cuts a fresh one from production.',
-      dirty: 'Stash keeps the changes in git stash on the PC, nothing is lost. Get them back with `git stash pop` in elme-hyva.',
+      conflict: `Start over keeps the old branch under a new name and cuts a fresh one from ${baseFor(t)}.`,
+      dirty: `Stash keeps the changes in git stash on the PC (named \`board:${PID}:${t.id}\`), nothing is lost. Get them back with \`git stash apply\` in ${repoOf(PROJECT, t)?.path || 'the repo'}.`,
       cancelled: 'The branch and its commits stay; the agent continues from them.',
       deps: 'Run anyway skips the dependency check once.',
       decisions: 'Run anyway skips the check once; the agent sees the decision as open.',
@@ -1571,7 +1692,7 @@ function actions(t) {
   }
   if (t.status === 'review') return `${pick}<label for="note">Bug or note for the agent (needed for Back to…)</label><textarea id="note" placeholder="What is wrong, where, how to reproduce…"></textarea><div class="btns"><button class="btn done" data-act="done">${ico('check')}Done</button>${back}</div>${ideaControls(t)}`;
   if (t.status === 'done') {
-    const merge = t.mergeError ? `<div class="question"><h4>${t.mergedAt ? 'Merged on the PC, but not everything was published' : 'Merge into production failed'}</h4><div class="prose">${md(t.mergeError)}</div></div><div class="btns"><button class="btn primary" data-act="retry-merge">${ico('rerun')}Retry merge</button></div>` : '';
+    const merge = t.mergeError ? `<div class="question"><h4>${t.mergedAt ? 'Merged on the PC, but not everything was published' : `Merge into ${esc(baseFor(t))} failed`}</h4><div class="prose">${md(t.mergeError)}</div></div><div class="btns"><button class="btn primary" data-act="retry-merge">${ico('rerun')}Retry merge</button></div>` : '';
     const dev = devHolder(t);
     const reopenBtns = (ux ? ['qa'] : ['fe', 'be', 'qa']).map((h) => `<button class="btn${h === dev ? ' primary' : ''}" data-act="reopen" data-h="${h}">${ico('back')}Back to ${HOLDER[h][0]}</button>`).join('');
     return `${merge}<div class="reopen"><h4>Something to change?</h4><label for="note">Write what to change. The agent gets this note, works on the same branch, then QA runs again.</label><textarea id="note" placeholder="What to change, where, why…"></textarea>${pick}<div class="btns">${reopenBtns}</div></div>${ideaControls(t)}`;
@@ -1599,7 +1720,7 @@ function wireActions(t) {
   if (seg) seg.querySelectorAll('[data-runner]').forEach((b) => {
     b.onclick = () => {
       state.pickRunner = b.dataset.runner;
-      try { localStorage.setItem('elme-board-runner', state.pickRunner); } catch {}
+      LS.set('runner', state.pickRunner);
       seg.querySelectorAll('[data-runner]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     };
   });
@@ -1639,14 +1760,14 @@ function wireActions(t) {
         if (act === 'run-next') { await db.doc(`tickets/${t.id}`).update(runNext(t, live())); toast(`${t.id}: runs next`); return; }
         if (act === 'cancel') { await cancelTicket(t); return; }
         if (act === 'restore') { await change(t, unarchive(), 'Roman restored the ticket from the archive.', 'log'); return; }
-        if (act === 'retry-merge') { await change(t, { mergeRequested: true, mergeError: null, updatedAt: Date.now() }, 'Roman asked the PC to retry the merge into production.', 'log'); return; }
+        if (act === 'retry-merge') { await change(t, { mergeRequested: true, mergeError: null, updatedAt: Date.now() }, `Roman asked the PC to retry the merge into ${baseFor(t)}.`, 'log'); return; }
         if (act === 'goto-decisions') { closePanel(); document.querySelector('.tabs [data-view="decisions"]').click(); return; }
         if (['fresh', 'resolve', 'stash', 'skip', 'switch'].includes(act)) {
           const flag = { fresh: { resetBranch: true }, resolve: { resolveConflict: true }, stash: { stashFirst: true }, skip: { skipChecks: true }, switch: {} }[act];
           const useRunner = act === 'switch' ? b.dataset.runner : runner;
-          if (act === 'switch') { state.pickRunner = useRunner; try { localStorage.setItem('elme-board-runner', useRunner); } catch {} }
+          if (act === 'switch') { state.pickRunner = useRunner; LS.set('runner', useRunner); }
           const msg = {
-            fresh: 'Roman chose: start over from production.', resolve: 'Roman chose: the agent resolves the merge conflict.',
+            fresh: `Roman chose: start over from ${baseFor(t)}.`, resolve: 'Roman chose: the agent resolves the merge conflict.',
             stash: 'Roman chose: stash the local changes on the PC and run.', skip: 'Roman chose: run anyway (skip the dependency/decision check once).',
             switch: `Roman switched the runner to ${useRunner} and reran.`,
           }[act] + (text ? `\n\n${text}` : '');
@@ -1735,11 +1856,11 @@ async function queueReady(btn) {
 const NEW_TICKET = '__new__';
 /** Starting text for a new ticket. A template fills only the fields that are still empty. */
 const TEMPLATES = {
-  cms: { label: 'CMS page', kind: 'FE', scope: 'Page /<url> as on production: <blocks, top to bottom>. Built with Content Studio or Page Builder, so the content is editable in admin.\n\nNot in scope: writing the content.',
+  cms: { elme: true, label: 'CMS page', kind: 'FE', scope: 'Page /<url> as on production: <blocks, top to bottom>. Built with Content Studio or Page Builder, so the content is editable in admin.\n\nNot in scope: writing the content.',
     qa: ['Matches production at 390, 768, 1440 and 1920 px', 'Content is editable in admin without code', 'One H1; meta title and description are set', 'No console errors, no CSP violations'] },
-  block: { label: 'Page block (PDP, PLP, home)', kind: 'FE', scope: 'Block <name> on <page>: what it shows, where the data comes from, logged-out and logged-in state, empty state.',
+  block: { elme: true, label: 'Page block (PDP, PLP, home)', kind: 'FE', scope: 'Block <name> on <page>: what it shows, where the data comes from, logged-out and logged-in state, empty state.',
     qa: ['Hidden, or shows an empty state, when there is no data', 'Guests see no prices', 'Reachable with the keyboard, focus is visible', 'No layout shift while it loads', 'Matches production at 390 and 1440 px'] },
-  service: { label: 'Backend service', kind: 'BE', scope: 'Service <name>: input, output, which FE tickets call it, where the data comes from, what is cached and for how long.',
+  service: { elme: true, label: 'Backend service', kind: 'BE', scope: 'Service <name>: input, output, which FE tickets call it, where the data comes from, what is cached and for how long.',
     qa: ['Unit tests cover the rules and the edge cases', 'Guests get no customer data', 'An error from the data source ends in a clear message, not a broken page', 'Nothing per customer lands in a public cache'] },
   bug: { label: 'Bug', kind: 'FE', scope: 'What happens: \nWhat should happen: \nWhere (URL, device, logged in or not): \nSteps to reproduce:\n1. ',
     qa: ['The steps above no longer reproduce the bug', 'The neighbours still work (name what was checked)'] },
@@ -1754,23 +1875,25 @@ function openTicketForm(t = null) {
   const epics = [...new Set(all.sort((a, b) => (a.order || 0) - (b.order || 0)).map((x) => x.epic))];
   // The epic most tickets of a wave use; the form fills it in when the plan stage changes.
   const epicOf = (w) => { const n = {}; all.filter((x) => x.wave === w).forEach((x) => (n[x.epic] = (n[x.epic] || 0) + 1)); return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0]; };
-  const v = t || { kind: 'FE', wave: waves[0]?.[0], deps: [], qa: [], scope: '', ref: '', title: '' };
+  const v = t || { kind: kindIds()[0], wave: waves[0]?.[0], deps: [], qa: [], scope: '', ref: '', title: '', repo: PROJECT.defaultRepo || '' };
   const epic = v.epic || epicOf(v.wave) || epics[0];
   const kindLocked = editing && t.status !== 'todo';
   const p = $('#panel');
   p.innerHTML = `
     <div class="ph"><div class="row1"><h3>${editing ? `Edit <span class="mono">${esc(t.id)}</span>` : 'New ticket'}</h3><button class="close" id="close" aria-label="Close">${ico('x')}</button></div></div>
     <div class="pb"><form class="form" id="new-form" novalidate>
-      ${editing ? '' : `<label>Template <small>fills the empty fields below</small><select id="nt-tpl"><option value="">Blank</option>${Object.entries(TEMPLATES).map(([k, x]) => `<option value="${k}">${x.label}</option>`).join('')}</select></label>`}
+      ${editing ? '' : `<label>Template <small>fills the empty fields below</small><select id="nt-tpl"><option value="">Blank</option>${Object.entries(TEMPLATES).filter(([, x]) => !x.elme || PID === 'elme').filter(([, x]) => kindIds().includes(x.kind)).map(([k, x]) => `<option value="${k}">${x.label}</option>`).join('')}</select></label>`}
       <label>Title<input id="nt-title" required maxlength="160" value="${esc(v.title)}" placeholder="e.g. Custom select with search"></label>
       <div class="row2">
-        <label>Kind<select id="nt-kind"${kindLocked ? ' disabled title="Kind changes only before work starts"' : ''}>${['FE', 'BE', 'UX'].map((k) => `<option${k === v.kind ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
+        <label>Kind<select id="nt-kind"${kindLocked ? ' disabled title="Kind changes only before work starts"' : ''}>${[...new Set([...kindIds(), v.kind])].map((k) => `<option${k === v.kind ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
         ${editing ? '<span></span>' : ENABLED_RUNNERS.length < 2 ? `<span><input type="hidden" id="nt-runner" value="${ENABLED_RUNNERS[0]}"></span>` : `<label>Run with<select id="nt-runner">${ENABLED_RUNNERS.map((r) => `<option value="${r}"${preferredRunner() === r ? ' selected' : ''}>${r === 'cursor' ? 'Cursor' : 'Claude'}</option>`).join('')}</select></label>`}
       </div>
       <div class="row2">
-        <label>Plan stage<select id="nt-wave">${waves.map(([w, n]) => `<option value="${w}"${w === v.wave ? ' selected' : ''}>${w} · ${esc(n)}</option>`).join('')}</select></label>
-        <label>Epic<select id="nt-epic">${epics.map((e) => `<option${e === epic ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select></label>
+        <label>Plan stage<select id="nt-wave">${waves.map(([w, n]) => `<option value="${w}"${w === v.wave ? ' selected' : ''}>${w} · ${esc(n)}</option>`).join('')}<option value="new"${waves.length ? '' : ' selected'}>+ New stage</option></select></label>
+        <label>Epic<input id="nt-epic" list="nt-epics" value="${esc(epic || '')}" placeholder="e.g. 1 Setup"><datalist id="nt-epics">${epics.map((e) => `<option value="${esc(e)}">`).join('')}</datalist></label>
       </div>
+      <label id="nt-newwave"${waves.length ? ' hidden' : ''}>New stage name <small>it gets number ${Math.max(0, ...waves.map(([w]) => w)) + 1}</small><input id="nt-wave-name" maxlength="60" placeholder="e.g. MVP"></label>
+      ${multiRepo() ? `<label>Repo <small>where the agent works</small><select id="nt-repo"${editing && t.branch ? ' disabled title="Repo changes only before the ticket has a branch"' : ''}>${PROJECT.repos.map((x) => `<option value="${esc(x.key)}"${x.key === (v.repo || PROJECT.defaultRepo) ? ' selected' : ''}>${esc(x.key)} · ${esc(x.baseBranch)}</option>`).join('')}</select></label>` : ''}
       <label>Depends on <small>ticket ids, comma separated</small><input id="nt-deps" value="${esc((v.deps || []).join(', '))}" placeholder="FE-02, FE-03" autocapitalize="characters"></label>
       <label>Scope <small>what the agent builds</small><textarea id="nt-scope" rows="${editing ? 10 : 5}">${esc(v.scope)}</textarea></label>
       <label>Ref <small>old code, URLs, files (optional)</small><textarea id="nt-ref" rows="2">${esc(v.ref)}</textarea></label>
@@ -1784,7 +1907,12 @@ function openTicketForm(t = null) {
   document.documentElement.classList.add('panel-open');
   p.scrollTop = 0;
   $('#close').onclick = closePanel;
-  $('#nt-wave').onchange = () => { const e = epicOf(Number($('#nt-wave').value)); if (e) $('#nt-epic').value = e; };
+  $('#nt-wave').onchange = () => {
+    const isNew = $('#nt-wave').value === 'new';
+    $('#nt-newwave').hidden = !isNew;
+    if (isNew) { $('#nt-wave-name').focus(); return; }
+    const e = epicOf(Number($('#nt-wave').value)); if (e) $('#nt-epic').value = e;
+  };
   if ($('#nt-tpl')) $('#nt-tpl').onchange = () => {
     const tpl = TEMPLATES[$('#nt-tpl').value]; if (!tpl) return;
     const kept = [];
@@ -1795,10 +1923,14 @@ function openTicketForm(t = null) {
   };
   $('#nt-title').focus();
   const read = () => {
-    const w = Number($('#nt-wave').value);
+    const isNew = $('#nt-wave').value === 'new';
+    const w = isNew ? Math.max(0, ...waves.map(([x]) => x)) + 1 : Number($('#nt-wave').value);
+    const idRe = new RegExp(`^(${kindIds().join('|')})-\\d+$`);
     return {
-      title: $('#nt-title').value.trim(), kind: $('#nt-kind').value, epic: $('#nt-epic').value, wave: w, waveName: waves.find(([x]) => x === w)?.[1],
-      deps: $('#nt-deps').value.toUpperCase().split(/[\s,]+/).filter((x) => /^(FE|BE|UX)-\d+$/.test(x)),
+      title: $('#nt-title').value.trim(), kind: $('#nt-kind').value, epic: $('#nt-epic').value.trim() || 'General', wave: w,
+      waveName: isNew ? ($('#nt-wave-name').value.trim() || `Stage ${w}`) : waves.find(([x]) => x === w)?.[1],
+      ...($('#nt-repo') && !$('#nt-repo').disabled ? { repo: $('#nt-repo').value } : {}),
+      deps: $('#nt-deps').value.toUpperCase().split(/[\s,]+/).filter((x) => idRe.test(x)),
       scope: $('#nt-scope').value.trim(), ref: $('#nt-ref').value.trim(),
       qa: $('#nt-qa').value.split('\n').map((x) => x.trim()).filter(Boolean),
     };
@@ -1874,7 +2006,7 @@ function exportCsv(list, shape, btn) {
     rows = [['ID', 'Title', '#', 'Check', 'Result', 'Notes']];
     for (const t of list) (t.qa || []).forEach((q, i) => rows.push([t.id, t.title, i + 1, q, '', '']));
   }
-  const name = list.length === 1 ? `elme-${list[0].id.toLowerCase()}-${shape === 'tickets' ? 'ticket' : 'qa'}-${date}.csv` : `elme-${shape === 'tickets' ? 'tickets' : 'qa-checklist'}-${date}.csv`;
+  const name = list.length === 1 ? `${PID}-${list[0].id.toLowerCase()}-${shape === 'tickets' ? 'ticket' : 'qa'}-${date}.csv` : `${PID}-${shape === 'tickets' ? 'tickets' : 'qa-checklist'}-${date}.csv`;
   download(name, toCsv(rows));
   toast(`Exported ${list.length} ticket${list.length === 1 ? '' : 's'}`);
 }
@@ -1988,9 +2120,7 @@ function openDigest() {
     const mine = ++asked;
     $('#dg-copy').disabled = true; $('#dg-note').textContent = 'Loading…';
     try {
-      const res = await fetch(`/api/digest${date ? `?date=${encodeURIComponent(date)}` : ''}`, { cache: 'no-store' });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+      const body = await window.boardDigest(date);
       if (mine !== asked || state.open !== DIGEST) return;
       data = body; show();
     } catch (e) {
@@ -2046,7 +2176,7 @@ document.addEventListener('drop', async (e) => {
   if (!t || t.status === to || !state.canWrite) return;
   try {
     const runner = preferredRunner();
-    if (to === 'in_progress') await change(t, { ...assign(t, t.kind === 'BE' ? 'be' : 'fe'), runner }, `Roman started the ticket with the ${t.kind === 'BE' ? 'BE' : 'FE'} agent (${runner}).`, 'log');
+    if (to === 'in_progress') { const h = builderOf(t) === 'be' ? 'be' : 'fe'; await change(t, { ...assign(t, h), runner }, `Roman started the ticket with the ${h.toUpperCase()} agent (${runner}).`, 'log'); }
     else if (to === 'in_qa') await change(t, { ...assign(t, 'qa'), runner }, `Roman sent the ticket to the QA agent (${runner}).`, 'log');
     else if (to === 'done') await change(t, done(t), 'Accepted after review.', 'log');
     else { toast('Open the ticket to do that.'); openPanel(t.id); }
@@ -2058,7 +2188,7 @@ async function assignTo(tool, t) {
   const name = tool === 'cursor' ? 'Cursor' : 'Claude';
   if (t.archived || t.waiting || !['todo', 'blocked'].includes(t.status)) { toast(`${t.id}: open the ticket to do that.`); openPanel(t.id); return; }
   if (t.status === 'todo' && !isReady(t)) { toast(`${t.id} is not ready: its dependencies or decisions are open.`); openPanel(t.id); return; }
-  state.pickRunner = tool; try { localStorage.setItem('elme-board-runner', tool); } catch {}
+  state.pickRunner = tool; LS.set('runner', tool);
   const h = t.status === 'blocked' ? rerunHolder(t) : devHolder(t);
   const patch = { ...assign(t.status === 'blocked' ? { ...t, status: 'todo' } : t, h), runner: tool, prev: null };
   await change(t, patch, `Roman ${t.status === 'blocked' ? 'reran' : 'started'} the ticket with the ${HOLDER[h][2]} (${tool}), dropped on ${name}.`, 'log');
@@ -2082,19 +2212,19 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   state.view = b.dataset.view;
   if (state.view === 'insights') loadStats();
   document.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
-  try { localStorage.setItem('elme-board-view', state.view); } catch {}
+  LS.set('view', state.view);
   render();
 });
 $('#light').onclick = pressLight;
 $('#search').oninput = (e) => { state.q = e.target.value; render(); renderToolsCount(); };
 $('#kind').onchange = (e) => { state.kind = e.target.value; render(); renderToolsCount(); };
-$('#grouping').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; state.group = b.dataset.group; try { localStorage.setItem('elme-board-group', state.group); } catch {} render(); renderToolsCount(); };
+$('#grouping').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; state.group = b.dataset.group; LS.set('group', state.group); render(); renderToolsCount(); };
 $('#epic').onchange = (e) => { state.epic = e.target.value; render(); renderToolsCount(); };
 $('#status').onchange = (e) => { state.status = e.target.value; savePick(); render(); renderToolsCount(); };
 $('#holder').onchange = (e) => { state.who = e.target.value; render(); renderToolsCount(); };
 $('#hide-done').onclick = () => {
   state.hideDone = !state.hideDone; state.openWaves.clear();
-  try { localStorage.setItem('elme-board-hide-done', state.hideDone ? '1' : '0'); } catch {}
+  LS.set('hide-done', state.hideDone ? '1' : '0');
   render(); renderToolsCount();
 };
 $('#tools-toggle').onclick = () => {
@@ -2152,8 +2282,8 @@ const onViewClick = (e) => {
   const wp = e.target.closest('[data-wave-pick]');
   if (wp) { const w = Number(wp.dataset.wavePick); state.wave = state.wave === w ? 0 : w; savePick(); render(); renderToolsCount(); return; }
   const cr = e.target.closest('[data-copy-report]');
-  if (cr) { const text = weeklyReport(); (navigator.clipboard?.writeText(text) || Promise.reject()).then(() => toast('Weekly report copied'), () => { download('elme-weekly-report.txt', text); }); return; }
-  if (e.target.closest('[data-ov-toggle]')) { state.ovMini = !state.ovMini; try { localStorage.setItem('elme-board-overview', state.ovMini ? 'mini' : 'full'); } catch {} render(); return; }
+  if (cr) { const text = weeklyReport(); (navigator.clipboard?.writeText(text) || Promise.reject()).then(() => toast('Weekly report copied'), () => { download(`${PID}-weekly-report.txt`, text); }); return; }
+  if (e.target.closest('[data-ov-toggle]')) { state.ovMini = !state.ovMini; LS.set('overview', state.ovMini ? 'mini' : 'full'); render(); return; }
   if (e.target.closest('[data-ov-clear]')) { state.status = ''; state.wave = 0; $('#status').value = ''; savePick(); render(); renderToolsCount(); return; }
   const wt = e.target.closest('[data-wave-toggle]');
   if (wt) { const w = Number(wt.dataset.waveToggle); state.openWaves.has(w) ? state.openWaves.delete(w) : state.openWaves.add(w); render(); return; }
@@ -2213,10 +2343,213 @@ document.addEventListener('keydown', (e) => {
   if (ids[next] !== state.open) openPanel(ids[next]);
 });
 
+/* Project look: theme (light / dark / system per project), mark, favicon, switcher, project dialog. */
+const THEME_MODES = ['system', 'light', 'dark'];
+const darkMq = matchMedia('(prefers-color-scheme: dark)');
+const themeMode = () => { const m = LS.get('mode', 'system'); return THEME_MODES.includes(m) ? m : 'system'; };
+function applyTheme() {
+  const mode = themeMode();
+  const root = document.documentElement;
+  root.dataset.theme = mode === 'dark' || (mode === 'system' && darkMq.matches) ? 'dark' : 'light';
+  root.dataset.project = PID;
+  const css = themeCss(PROJECT.theme || {});
+  let st = document.getElementById('project-theme');
+  if (!st) { st = document.createElement('style'); st.id = 'project-theme'; document.head.appendChild(st); }
+  if (st.textContent !== css) st.textContent = css;
+  LS.set('theme-css', css); // the inline script in <head> paints with it before the next load
+  const v = themeVars(PROJECT.theme || {}, root.dataset.theme);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', v['--band']);
+  const fav = $('#favicon');
+  if (fav && PROJECT.theme?.mark) { fav.type = 'image/svg+xml'; fav.removeAttribute('sizes'); fav.href = markDataUrl(PROJECT.theme); }
+  document.querySelectorAll('#theme-seg [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+}
+darkMq.addEventListener?.('change', () => { if (themeMode() === 'system') applyTheme(); });
+$('#theme-seg').onclick = (e) => {
+  const b = e.target.closest('[data-mode]'); if (!b) return;
+  LS.set('mode', b.dataset.mode);
+  applyTheme();
+};
+
+const markStyle = (theme) => { const v = themeVars(theme || {}, document.documentElement.dataset.theme); return `background:${v['--mark-bg']};color:${v['--on-mark']}`; };
+const markOf = (p) => esc(p.theme?.mark || (p.name || p.id).slice(0, 1).toUpperCase());
+function renderProjectHead() {
+  $('#proj-mark').textContent = PROJECT.theme?.mark || (PROJECT.name || PID).slice(0, 1).toUpperCase();
+  $('#proj-name').textContent = PROJECT.name || PID;
+  $('#proj-sub').textContent = PROJECT.subtitle || '';
+  const kinds = kindIds();
+  const sel = $('#kind');
+  if (sel.dataset.kinds !== kinds.join()) {
+    sel.dataset.kinds = kinds.join();
+    sel.innerHTML = '<option value="">All kinds</option>' + kinds.map((k) => `<option value="${esc(k)}"${k === state.kind ? ' selected' : ''}>${esc(k)}</option>`).join('');
+  }
+  $('#holder').querySelectorAll('option').forEach((o) => { if (['fe', 'be', 'qa', 'idea', 'seo'].includes(o.value)) o.hidden = !hasRole(o.value); });
+}
+function renderProjectMenu() {
+  const items = (PROJECTS.length ? PROJECTS : [PROJECT]).filter((p) => !p.archived || p.id === PID).map((p) => `<button type="button" role="menuitem" data-project="${esc(p.id)}"${p.id === PID ? ' aria-current="true"' : ''}>
+    <span class="pmark sm" style="${markStyle(p.theme)}">${markOf(p)}</span><span>${esc(p.name)}</span>${p.id === PID ? `<small>${ico('check')}</small>` : `<small>${esc(state.runnerStatus?.slots?.[p.id] || '')}</small>`}</button>`).join('');
+  $('#proj-menu').innerHTML = `${items}<hr><button type="button" role="menuitem" data-project-edit>${ico('gear')}<span>Edit ${esc(PROJECT.name)}…</span></button><button type="button" role="menuitem" data-project-new>${ico('plus')}<span>New project…</span></button>`;
+}
+function setProject(p) {
+  if (!p || p.id !== PID) return;
+  const sameLook = JSON.stringify(p.theme) === JSON.stringify(PROJECT.theme);
+  PROJECT = p;
+  PROJECTS = PROJECTS.some((x) => x.id === p.id) ? PROJECTS.map((x) => (x.id === p.id ? p : x)) : [...PROJECTS, p];
+  if (!sameLook || !document.getElementById('project-theme')) applyTheme();
+  renderProjectHead();
+  if (state.tickets.size) render();
+}
+function toggleProjectMenu(open = $('#proj-menu').hidden) {
+  if (open) renderProjectMenu();
+  $('#proj-menu').hidden = !open;
+  $('#proj-btn').setAttribute('aria-expanded', String(open));
+  if (open) $('#proj-menu').querySelector('[aria-current="true"]')?.focus();
+}
+$('#proj-btn').onclick = () => toggleProjectMenu();
+$('#proj-menu').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  toggleProjectMenu(false);
+  if (b.dataset.project) { if (b.dataset.project !== PID) location.href = `${location.pathname}?p=${encodeURIComponent(b.dataset.project)}`; return; }
+  if ('projectEdit' in b.dataset) openProjectForm(PROJECT);
+  if ('projectNew' in b.dataset) openProjectForm(null);
+};
+document.addEventListener('click', (e) => { if (!$('#proj-menu').hidden && !e.target.closest('.projsw')) toggleProjectMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#proj-menu').hidden) { toggleProjectMenu(false); $('#proj-btn').focus(); } });
+window.addEventListener('board:project', (e) => setProject(e.detail));
+
+/* New project / edit project, in the side panel like the ticket form. Repo paths are checked on the PC when saved. */
+const PROJECT_FORM = `${NEW_TICKET}:project`;
+const kindsText = (kinds) => (kinds || DEFAULT_KINDS).map((k) => `${k.id}:${k.builder || 'qa'}`).join(', ');
+function parseKinds(text) {
+  return text.split(/[\s,]+/).filter(Boolean).map((x) => {
+    const [id, b] = x.split(':');
+    return { id: id.toUpperCase(), builder: b === 'be' ? 'be' : b === 'qa' ? null : b === 'fe' ? 'fe' : id.toUpperCase() === 'BE' ? 'be' : id.toUpperCase() === 'UX' ? null : 'fe' };
+  });
+}
+function repoCard(r, i, isDefault) {
+  return `<div class="repo-card" data-repo="${i}">
+    <div class="row2"><label>Key<input data-f="key" value="${esc(r.key || '')}" placeholder="app" autocapitalize="none"></label>
+      <label>Mode<select data-f="mode"><option value="worktree"${r.mode !== 'inplace' ? ' selected' : ''}>Worktree (your folder stays as it is)</option><option value="inplace"${r.mode === 'inplace' ? ' selected' : ''}>In place (the folder itself)</option></select></label></div>
+    <label>Path <small>absolute, a git repository on this PC</small><input data-f="path" value="${esc(r.path || '')}" placeholder="/home/…/repo" autocapitalize="none" spellcheck="false"></label>
+    <div class="row3"><label>Base branch<input data-f="baseBranch" value="${esc(r.baseBranch || 'main')}" autocapitalize="none"></label>
+      <label>Staging branch <small>with push</small><input data-f="stagingBranch" value="${esc(r.stagingBranch || '')}" autocapitalize="none"></label>
+      <label>Docker container <small>optional</small><input data-f="dockerContainer" value="${esc(r.preflight?.dockerContainer || '')}" autocapitalize="none"></label></div>
+    <label class="check"><input type="checkbox" data-f="pushOnMerge"${r.pushOnMerge ? ' checked' : ''}> Done pushes the base branch to ${esc(r.remote || 'origin')} (off: merge on this PC only)</label>
+    <div class="btns"><label class="check"><input type="radio" name="pf-default" value="${i}"${isDefault ? ' checked' : ''}> Default repo for new tickets</label><button class="linkbtn" type="button" data-repo-remove="${i}">Remove</button></div>
+  </div>`;
+}
+function openProjectForm(p) {
+  const editing = !!p;
+  closePanel();
+  state.open = PROJECT_FORM;
+  const v = p || { id: '', name: '', subtitle: '', kinds: DEFAULT_KINDS, roles: ['fe', 'be', 'qa'], repos: [], defaultRepo: '', context: '', agentsDir: '', kitSkills: [], timezone: 'Europe/Kyiv', theme: { preset: 'slate', mark: '' } };
+  let repos = (v.repos || []).map((r) => ({ ...r }));
+  let theme = { ...v.theme };
+  const panel = $('#panel');
+  panel.innerHTML = `
+    <div class="ph"><div class="row1"><h3>${editing ? `Project <span class="mono">${esc(v.id)}</span>` : 'New project'}</h3><button class="close" id="close" aria-label="Close">${ico('x')}</button></div></div>
+    <div class="pb"><form class="form" id="pf" novalidate>
+      <div class="row2"><label>Name<input id="pf-name" required maxlength="60" value="${esc(v.name)}" placeholder="Price Board"></label>
+        ${editing ? `<label>Id<input value="${esc(v.id)}" disabled></label>` : '<label>Id <small>in links, can not change</small><input id="pf-id" maxlength="40" placeholder="price-board" autocapitalize="none" spellcheck="false"></label>'}</div>
+      <label>Subtitle<input id="pf-sub" maxlength="80" value="${esc(v.subtitle || '')}" placeholder="Price tickets for JL / SG"></label>
+      <div class="label">Look <small>each project has its own colours, light and dark</small></div>
+      <div class="presets" id="pf-presets">${Object.entries(PRESETS).map(([k, x]) => `<button type="button" data-preset="${k}" aria-pressed="${theme.preset === k}"><span class="sw" style="background:${x.light['--mark-bg']}"></span>${esc(x.label)}</button>`).join('')}</div>
+      <div class="row2"><label>Mark <small>1–2 letters or an emoji</small><input id="pf-mark" maxlength="8" value="${esc(theme.mark || '')}" placeholder="PB"></label>
+        <label>Accent <small>optional, over the preset</small><span class="btns"><input id="pf-accent" type="color" value="${esc(theme.accent || themeVars(theme, 'light')['--accent'])}"><label class="check"><input type="checkbox" id="pf-accent-on"${theme.accent ? ' checked' : ''}> Use it</label></span></label></div>
+      <div class="pv-pair" id="pf-preview"></div>
+      <label>Kinds <small>ID:builder, builder fe, be or qa (QA only). The kind is the ticket id prefix.</small><input id="pf-kinds" value="${esc(kindsText(v.kinds))}" autocapitalize="characters"></label>
+      <div class="label">Agents</div>
+      <div class="btns">${['fe', 'be', 'qa', 'idea', 'seo'].map((r) => `<label class="check"><input type="checkbox" data-role="${r}"${(v.roles || []).includes(r) ? ' checked' : ''}${r === 'qa' ? ' disabled checked' : ''}> ${esc(HOLDER[r][2])}</label>`).join('')}</div>
+      <label>Context for the agents <small>stack, rules, where things are; goes into every prompt</small><textarea id="pf-context" rows="6">${esc(v.context || '')}</textarea></label>
+      <div class="row2"><label>Agent roles folder <small>empty: the board's own roles</small><input id="pf-agents" value="${esc(v.agentsDir || '')}" autocapitalize="none" spellcheck="false"></label>
+        <label>Time zone <small>for the daily update</small><input id="pf-tz" value="${esc(v.timezone || 'Europe/Kyiv')}"></label></div>
+      <label>Skills the agents may use <small>comma separated</small><input id="pf-skills" value="${esc((v.kitSkills || []).join(', '))}" autocapitalize="none"></label>
+      <div class="label">Repositories <small>where tickets are built; Done merges into the base branch</small></div>
+      <div class="repos" id="pf-repos"></div>
+      <button class="linkbtn" type="button" id="pf-add-repo">${ico('plus')}Add a repository</button>
+      <p class="empty" id="pf-error" hidden></p>
+    </form></div>
+    <div class="actions"><div class="btns"><button class="btn primary" id="pf-save">${ico('check')}${editing ? 'Save' : 'Create project'}</button><button class="btn" id="pf-cancel">${ico('x')}Cancel</button></div></div>`;
+  panel.hidden = false; $('#scrim').hidden = false;
+  document.documentElement.classList.add('panel-open');
+  panel.scrollTop = 0;
+  $('#close').onclick = closePanel;
+  $('#pf-cancel').onclick = (e) => { e.preventDefault(); closePanel(); };
+  let defaultRepo = v.defaultRepo || repos[0]?.key || '';
+  const readRepos = () => {
+    const cards = [...panel.querySelectorAll('.repo-card')];
+    const checked = panel.querySelector('input[name="pf-default"]:checked')?.value;
+    repos = cards.map((c) => {
+      const f = (k) => c.querySelector(`[data-f="${k}"]`);
+      const old = repos[Number(c.dataset.repo)] || {};
+      const container = f('dockerContainer').value.trim();
+      return {
+        ...old, key: f('key').value.trim().toLowerCase(), path: f('path').value.trim(), mode: f('mode').value, baseBranch: f('baseBranch').value.trim() || 'main',
+        stagingBranch: f('stagingBranch').value.trim(), pushOnMerge: f('pushOnMerge').checked,
+        preflight: container ? { ...(old.preflight || {}), dockerContainer: container } : undefined,
+      };
+    });
+    if (checked !== undefined) defaultRepo = repos[Number(checked)]?.key || '';
+    return repos;
+  };
+  const drawRepos = () => { $('#pf-repos').innerHTML = repos.map((r, i) => repoCard(r, i, r.key === defaultRepo || (!defaultRepo && i === 0))).join('') || '<p class="empty">No repository yet. Agents need one to work in.</p>'; };
+  drawRepos();
+  $('#pf-add-repo').onclick = () => { readRepos(); repos.push({ key: repos.length ? `repo${repos.length + 1}` : (($('#pf-id')?.value || v.id || 'app').trim() || 'app'), mode: 'worktree', baseBranch: 'main', pushOnMerge: false }); drawRepos(); };
+  $('#pf-repos').onclick = (e) => { const b = e.target.closest('[data-repo-remove]'); if (!b) return; readRepos(); repos.splice(Number(b.dataset.repoRemove), 1); drawRepos(); };
+  const preview = () => {
+    theme = { ...theme, mark: $('#pf-mark').value.trim(), ...($('#pf-accent-on').checked ? { accent: $('#pf-accent').value.toUpperCase() } : { accent: undefined }) };
+    const one = (mode) => {
+      const x = themeVars(theme, mode);
+      const vars = ['bg', 'band', 'surface', 'line', 'fg', 'muted', 'accent', 'on-accent', 'ink-on'].map((k) => `--pv-${k}:${x[`--${k}`]}`).join(';');
+      return `<div class="pv" style="${vars}" aria-label="${mode} preview"><div class="pv-head"><span class="pmark" style="background:${x['--mark-bg']};color:${x['--on-mark']}">${esc(theme.mark || '?')}</span><b>${esc($('#pf-name').value || 'Project')}</b></div>
+        <div class="pv-row"><span class="mut">FE-01</span><span>Ticket</span><span class="st" style="background:${x['--st-progress']}">In progress</span><span class="go">Start</span></div>
+        <div class="pv-row"><span class="mut">BE-02</span><span>Ticket</span><span class="st" style="background:${x['--st-done']}">Done</span></div></div>`;
+    };
+    $('#pf-preview').innerHTML = one('light') + one('dark');
+    panel.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.preset === theme.preset)));
+  };
+  $('#pf-presets').onclick = (e) => { const b = e.target.closest('[data-preset]'); if (!b) return; theme.preset = b.dataset.preset; if (!$('#pf-accent-on').checked) $('#pf-accent').value = themeVars({ preset: theme.preset }, 'light')['--accent']; preview(); };
+  ['#pf-mark', '#pf-accent', '#pf-accent-on', '#pf-name'].forEach((s) => $(s).addEventListener('input', preview));
+  $('#pf-accent').addEventListener('input', () => { $('#pf-accent-on').checked = true; preview(); });
+  preview();
+  (editing ? $('#pf-name') : $('#pf-name')).focus();
+  $('#pf-save').onclick = async (e) => {
+    e.preventDefault();
+    readRepos();
+    const err = $('#pf-error'); err.hidden = true;
+    const input = {
+      ...(editing ? {} : { id: ($('#pf-id').value || '').trim().toLowerCase() }),
+      name: $('#pf-name').value.trim(), subtitle: $('#pf-sub').value.trim(),
+      kinds: parseKinds($('#pf-kinds').value), roles: [...panel.querySelectorAll('[data-role]')].filter((x) => x.checked).map((x) => x.dataset.role),
+      context: $('#pf-context').value, agentsDir: $('#pf-agents').value.trim(), timezone: $('#pf-tz').value.trim(),
+      kitSkills: $('#pf-skills').value.split(/[\s,]+/).filter(Boolean),
+      repos: repos.map(({ preflight, ...r }) => (preflight ? { ...r, preflight } : r)), defaultRepo, theme,
+    };
+    try {
+      normalizeProject(input, editing ? { id: v.id } : {}); // the same shape check as the server, before the round trip
+      $('#pf-save').disabled = true;
+      if (editing) {
+        const saved = await window.boardPatchProject(v.id, input, v.version);
+        toast(`${saved.name} saved`);
+        closePanel();
+        setProject(saved);
+        applyTheme();
+      } else {
+        const made = await window.boardCreateProject(input);
+        location.href = `${location.pathname}?p=${encodeURIComponent(made.id)}`;
+      }
+    } catch (x) {
+      err.hidden = false; err.style.color = 'var(--warn-text)';
+      err.textContent = x.code === 'conflict' ? (editing ? 'Someone changed this project meanwhile. Close and open it again.' : 'A project with this id exists.') : (x.message || 'Could not save the project.');
+      err.scrollIntoView({ block: 'nearest' });
+      $('#pf-save').disabled = false;
+    }
+  };
+}
+
 /* Boot */
 $('#status').value = state.status;
-try { const g = localStorage.getItem('elme-board-group'); if (g) state.group = g; } catch {}
-try { const v = localStorage.getItem('elme-board-view'); if (v) document.querySelector(`.tabs [data-view="${v}"]`)?.click(); } catch {}
+{ const g = LS.get('group'); if (g) state.group = g; }
+{ const v = LS.get('view'); if (v) document.querySelector(`.tabs [data-view="${v}"]`)?.click(); }
 // The queue block shows PC status and which ticket runs; both come with board:meta, after the tickets.
 // Rebuild the view when they change, or the queue says "PC offline" / "Next" while the header says online / running.
 let queueSig = '';
@@ -2249,6 +2582,14 @@ setInterval(() => {
   syncQueueView();
 }, 1000);
 
+renderProjectHead();
+window.boardProjects?.().then(({ projects }) => {
+  PROJECTS = projects || [];
+  const me = PROJECTS.find((x) => x.id === PID);
+  if (me) setProject(me);
+  else if (PID !== 'elme') { try { localStorage.removeItem('board-last-project'); } catch {} location.replace(`${location.pathname}?p=elme`); }
+  renderPcStatus();
+}).catch(() => {});
 (async () => {
   if ('serviceWorker' in navigator) {
     try { await navigator.serviceWorker.register('/sw.js', { scope: '/' }); } catch {}
@@ -2259,7 +2600,7 @@ setInterval(() => {
   const cw = user ? await user.can('data.write') : null;
   state.canWrite = cw !== false;
   let got = 0;
-  const ready = () => { if (++got >= 2) $('#notice').hidden = state.tickets.size > 0; if (!state.tickets.size) $('#notice').textContent = 'No tickets yet. Seed the board (npm run seed -- --force).'; };
+  const ready = () => { if (++got >= 2) $('#notice').hidden = state.tickets.size > 0; if (!state.tickets.size) $('#notice').textContent = `No tickets in ${PROJECT.name} yet. Add one with New ticket.`; };
   db.collection('tickets').onSnapshot((s) => {
     const first = !state.tickets.size;
     state.tickets = new Map(s.docs.map((d) => [d.id, d.data()])); render(); ready();

@@ -1,7 +1,7 @@
 {
-  "name": "Elme Board",
-  "short_name": "Elme Board",
-  "description": "Elme Hyvä port roadmap — start tickets from your phone",
+  "name": "Board",
+  "short_name": "Board",
+  "description": "Project boards — start tickets from your phone",
   "start_url": "/board/index.html",
   "scope": "/",
   "display": "standalone",
