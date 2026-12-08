@@ -690,6 +690,17 @@ function roleText(project, role) {
   return `You are the ${ROLES[role]} of ${project.name}.`;
 }
 
+// The QA agent's handover for the team's tracker (Plane), in the bart-qa changelog's shape. The board adds Dev Branch.
+const CHANGELOG_RULES = `With a passed verdict, also write --changelog: the handover for the team's tracker. Plain English, plain ASCII, nothing else in the file:
+
+Change log
+- <what changed, as a user or content person notices it: 2 to 4 lines, one fact each>
+
+Steps For QA
+1) <Area>, <site path or admin menu path, e.g. Catalog > Products>: <action>. Expected: <result>.
+
+4 to 6 steps, one line each, for a tester on staging who has not seen the code. Cover the negative case and one thing that must not have changed. Paths only, never a guessed URL. No file names, commands, screenshots or QA item numbers.`;
+
 function buildPrompt(ctx, t, role, runner, branch, board) {
   const project = ctx.w.project;
   const node = `node ${CLI_PATH}`;
@@ -713,7 +724,7 @@ function buildPrompt(ctx, t, role, runner, branch, board) {
     HANDOFF_ROLES.includes(role) ? handoffPrompt(ctx, t.id, role) : '',
     `\n\n# Reporting\nReport through the board CLI, then stop:\n` +
       (role === 'qa'
-        ? `${node} qa ${t.id} --verdict passed|failed --checks '<json>' --report <file>${pf}`
+        ? `${node} qa ${t.id} --verdict passed|failed --checks '<json>' --report <file> [--changelog <file>]${pf}\n${CHANGELOG_RULES}`
         : role === 'seo'
           ? `${node} seo ${t.id} --report <file>${pf}\nWrite the SEO plan (or review) to the file first. Do not edit code, commit, merge, or block.`
           : role === 'idea'

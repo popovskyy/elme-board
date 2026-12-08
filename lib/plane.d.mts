@@ -8,6 +8,7 @@ export function isPlaneId(s: unknown): boolean;
 export function planeConfig(env?: Record<string, string | undefined>): PlaneConfig;
 export function mdToHtml(text: string): string;
 export function shortText(ticket: Partial<Ticket>, max?: number): string;
+export function qaBlock(ticket: Partial<Ticket>): string;
 export function planeText(ticket: Partial<Ticket>, edit?: { name?: string; description?: string }): { name: string; description: string; basis: { title: string; text: string } };
 export function planeItem(ticket: Partial<Ticket>, project: Partial<Project>, edit?: { name?: string; description?: string }): { name: string; description_html: string; external_source: string; external_id: string };
 export function browseUrl(cfg: PlaneConfig, identifier: string, seq: number): string;

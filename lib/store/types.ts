@@ -41,6 +41,8 @@ export type Ticket = {
   mergeRequested?: boolean;
   mergedAt?: number | null;
   mergeError?: string | null;
+  /** Change log and Steps For QA for the team's tracker, written by the QA agent (board qa --changelog). */
+  changelog?: string;
   /** The Plane work item this ticket was sent to (lib/plane.mjs). */
   plane?: { id: string; projectId: string; key: string; url: string; at: number; sent?: { name: string; description: string; title?: string; text?: string } } | null;
   /** Roman's choice on a branch conflict, read once by the PC runner. */

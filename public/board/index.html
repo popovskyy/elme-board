@@ -2593,7 +2593,7 @@ function openPlaneSend(only) {
   const panel = $('#panel');
   panel.innerHTML = `
     <div class="ph"><div class="row1"><h3>Send to Plane${pl.identifier ? ` <span class="mono">${esc(pl.identifier)}</span>` : ''}</h3><button class="close" id="close" aria-label="Close">${ico('x')}</button></div>
-      <p class="empty">To ${esc(pl.name || 'Plane')}. Each ticket becomes a work item with a title and a short description, nothing else. Sending it again updates the same item; its state, labels and people stay as the team set them in Plane.</p></div>
+      <p class="empty">To ${esc(pl.name || 'Plane')}. Each ticket becomes a work item with a title and a QA note (Dev Branch, Change log, Steps For QA), nothing else. Sending it again updates the same item; its state, labels and people stay as the team set them in Plane.</p></div>
     <div class="pb"><div class="form">
       <div class="row3" id="ps-filters"${only ? ' hidden' : ''}><label>Find<input id="ps-q" placeholder="Title or id" autocomplete="off"></label>
         <label>Stage<select id="ps-wave"><option value="">All stages</option>${waves.map(([w, n]) => `<option value="${esc(w)}">${esc(n)}</option>`).join('')}</select></label>
@@ -2622,7 +2622,7 @@ function openPlaneSend(only) {
     $('#ps-list').innerHTML = list.map((t) => {
       const on = chosen.has(t.id);
       return `<li data-id="${esc(t.id)}" class="${on ? 'on' : ''}"><label class="check"><input type="checkbox" data-pick${on ? ' checked' : ''}><span class="mono">${esc(t.id)}</span><span class="tt">${esc(t.title)}</span>${t.plane ? `<a class="chip tool" href="${esc(t.plane.url)}" target="_blank" rel="noopener">${esc(t.plane.key)} ↗</a>` : ''}</label>
-        ${on ? `<div class="ps-edit"><input data-f="name" value="${esc(val(t, 'name'))}" aria-label="Title in Plane" maxlength="255"><textarea data-f="description" rows="3" aria-label="Description in Plane">${esc(val(t, 'description'))}</textarea></div>` : ''}</li>`;
+        ${on ? `<div class="ps-edit"><input data-f="name" value="${esc(val(t, 'name'))}" aria-label="Title in Plane" maxlength="255"><textarea data-f="description" rows="${Math.min(14, val(t, 'description').split('\n').length + 1)}" aria-label="Description in Plane">${esc(val(t, 'description'))}</textarea></div>` : ''}</li>`;
     }).join('') || '<li class="empty">No tickets here.</li>';
     const n = chosen.size;
     const upd = [...chosen].filter((id) => state.tickets.get(id)?.plane).length;

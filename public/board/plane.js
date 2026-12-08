@@ -1,7 +1,8 @@
 // One way, board → Plane (the team's tracker at plane.bartgroup.systems). Roman picks the tickets; each becomes a
 // work item in the Plane project linked in the board project's settings. Sending again updates the same item:
 // it is found by the ticket's saved Plane id, else by external_source/external_id (Plane keeps those unique).
-// Only a title and a short description go: no labels, states or checklists. Nothing comes back from Plane.
+// Only a title and a description go: no labels, states or checklists. Nothing comes back from Plane. The description
+// is the QA handover the bart-qa changelog uses: Dev Branch, Change log, Steps For QA.
 //
 // Server only (the API key stays on the PC): PLANE_API_KEY, PLANE_URL (default https://plane.bartgroup.systems),
 // PLANE_WORKSPACE (default bartgroup).
@@ -76,14 +77,44 @@ export function shortText(ticket, max = 400) {
 }
 
 /**
+ * The description a ticket goes to Plane with, shaped like the bart-qa changelog:
+ *
+ *   Dev Branch: fe-07-sticky-cart
+ *
+ *   Change log
+ *   - <what changed>
+ *
+ *   Steps For QA
+ *   1) <where>: <action>. Expected: <result>.
+ *
+ * The QA agent writes Change log and Steps For QA after it checks the ticket (ticket.changelog); until then they come
+ * from the ticket itself: the short scope, and the QA items as steps. A part with nothing in it is left out.
+ */
+export function qaBlock(ticket) {
+  const parts = [];
+  const branch = String(ticket.branch || '').trim();
+  if (branch) parts.push(`Dev Branch: ${branch}`);
+  const written = String(ticket.changelog || '').replace(/\r/g, '').trim();
+  if (written) {
+    parts.push(written);
+  } else {
+    const text = shortText(ticket);
+    if (text) parts.push(`Change log\n- ${text}`);
+    const steps = (ticket.qa || []).map((q) => String(q || '').replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
+    if (steps.length) parts.push(`Steps For QA\n${steps.map((q, i) => `${i + 1}) ${q}`).join('\n')}`);
+  }
+  return parts.join('\n\n');
+}
+
+/**
  * The title and description a ticket goes to Plane with: what was typed now; else, while the ticket's own title and
- * scope are as they were at the last send, what was sent then (a hand-written description is kept); else the
- * ticket's title and short text. `basis` is what the board had, so the next send can tell what changed.
+ * QA block are as they were at the last send, what was sent then (a hand-written description is kept); else the
+ * ticket's title and QA block. `basis` is what the board had, so the next send can tell what changed.
  */
 export function planeText(ticket, edit = {}) {
   const sent = ticket.plane?.sent || {};
   const title = String(ticket.title || ticket.id);
-  const text = shortText(ticket);
+  const text = qaBlock(ticket);
   const name = edit.name ?? (sent.name !== undefined && sent.title === title ? sent.name : title);
   const description = edit.description ?? (sent.description !== undefined && sent.text === text ? sent.description : text);
   return {
@@ -93,7 +124,7 @@ export function planeText(ticket, edit = {}) {
   };
 }
 
-/** The work item for a ticket: a title and a short description, nothing else. `edit` overrides either. */
+/** The work item for a ticket: a title and the QA block, nothing else. `edit` overrides either. */
 export function planeItem(ticket, project, edit = {}) {
   const { name, description: text } = planeText(ticket, edit);
   return {
@@ -151,7 +182,7 @@ export function planeClient(cfg, { fetch: f = globalThis.fetch, sleep = (ms) => 
 }
 
 /**
- * Sends tickets to one Plane project, one after another: title and short description only (Plane's own defaults for
+ * Sends tickets to one Plane project, one after another: title and QA block only (Plane's own defaults for
  * the rest; an update leaves the item's state, labels and assignees as the team set them).
  * `edits` maps a ticket id to {name, description} typed on the page. Returns one result per ticket:
  * { ticketId, action: 'create'|'update'|'unchanged', name, description, plane?: {id, projectId, key, url, at, sent}, error? }.

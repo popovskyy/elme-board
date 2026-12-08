@@ -7,7 +7,7 @@
 //   board next --runner cursor
 //   board take FE-02 --branch fe-02-ui-kit --runner cursor
 //   board built FE-02 --commits "a1b2c3 d4e5f6" --summary summary.md
-//   board qa FE-02 --verdict passed --checks '[{"i":0,"state":"passed"}]' --report report.md
+//   board qa FE-02 --verdict passed --checks '[{"i":0,"state":"passed"}]' --report report.md [--changelog changelog.md]
 //   board block FE-02 --question "Which menu source, D3?"
 //   board decide D3 --chosen "Snowdog Menu (native Hyvä)"
 //   board log FE-02 --who fe --kind note --text "…"
@@ -74,7 +74,9 @@ async function main() {
       else if (t.kind === 'UX' || !t.builder) patch = { ...qaPassed(t), qaVerdict: 'failed' };
       else patch = qaFailed(t, t.builder);
       await appendLog(id, { who: 'qa', kind: 'qa_report', text: file(opt('report')) });
-      return patchTicket(t, { ...patch, qaChecks });
+      // The handover for Plane (lib/plane.mjs qaBlock): kept on the ticket, the latest QA run wins.
+      const changelog = file(opt('changelog')).trim();
+      return patchTicket(t, { ...patch, qaChecks, ...(changelog ? { changelog } : {}) });
     }
     case 'ideas': {
       const t = await ticket(id);
