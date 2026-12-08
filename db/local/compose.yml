@@ -1,0 +1,25 @@
+# Postgres of the local board. Reachable from this PC only.
+# docker compose --env-file .env.web -f db/local/compose.yml up -d
+name: elme-board
+services:
+  pg:
+    image: postgres:18-alpine
+    container_name: elme-board-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: board
+      POSTGRES_DB: board
+      POSTGRES_PASSWORD: ${BOARD_DB_PASSWORD:?set it in .env.web}
+    ports:
+      - "127.0.0.1:55440:5432"
+    volumes:
+      # postgres 18 images keep the data in a version folder under this path
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U board -d board"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  pgdata:
+    name: elme-board-pg-data

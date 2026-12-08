@@ -1471,7 +1471,7 @@ function renderPanel() {
         ${t.mergeRequested ? '<span class="chip work">Merging into production…</span>' : ''}
         ${t.mergedAt ? '<span class="chip ready">Merged to production</span>' : ''}
         ${t.qaHandoffAt ? `<span class="chip tool">Handed to QA ${esc(when(t.qaHandoffAt))}</span>` : ''}
-        ${t.mergeError ? `<span class="chip" style="color:var(--warn-text)">Merge failed</span>` : ''}</div>
+        ${t.mergeError ? `<span class="chip" style="color:var(--warn-text)">${t.mergedAt ? 'Not fully published' : 'Merge failed'}</span>` : ''}</div>
       ${t.archived ? '' : stepper(t)}
     </div>
     <div class="pb">
@@ -1571,7 +1571,7 @@ function actions(t) {
   }
   if (t.status === 'review') return `${pick}<label for="note">Bug or note for the agent (needed for Back to…)</label><textarea id="note" placeholder="What is wrong, where, how to reproduce…"></textarea><div class="btns"><button class="btn done" data-act="done">${ico('check')}Done</button>${back}</div>${ideaControls(t)}`;
   if (t.status === 'done') {
-    const merge = t.mergeError ? `<div class="question"><h4>Merge into production failed</h4><div class="prose">${md(t.mergeError)}</div></div><div class="btns"><button class="btn primary" data-act="retry-merge">${ico('rerun')}Retry merge</button></div>` : '';
+    const merge = t.mergeError ? `<div class="question"><h4>${t.mergedAt ? 'Merged on the PC, but not everything was published' : 'Merge into production failed'}</h4><div class="prose">${md(t.mergeError)}</div></div><div class="btns"><button class="btn primary" data-act="retry-merge">${ico('rerun')}Retry merge</button></div>` : '';
     const dev = devHolder(t);
     const reopenBtns = (ux ? ['qa'] : ['fe', 'be', 'qa']).map((h) => `<button class="btn${h === dev ? ' primary' : ''}" data-act="reopen" data-h="${h}">${ico('back')}Back to ${HOLDER[h][0]}</button>`).join('');
     return `${merge}<div class="reopen"><h4>Something to change?</h4><label for="note">Write what to change. The agent gets this note, works on the same branch, then QA runs again.</label><textarea id="note" placeholder="What to change, where, why…"></textarea>${pick}<div class="btns">${reopenBtns}</div></div>${ideaControls(t)}`;

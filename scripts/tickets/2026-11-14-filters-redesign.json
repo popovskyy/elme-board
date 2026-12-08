@@ -1,0 +1,24 @@
+{
+  "note": "Created 14 Nov 2026 at Roman's request: he does not like how the filters came out in FE-21 and wants them redesigned from research, not from the production drawer.",
+  "tickets": [
+    {
+      "key": "filters-redesign",
+      "kind": "FE",
+      "epic": "4 PLP & search",
+      "deps": ["FE-21"],
+      "title": "PLP filters redesign: research the best stores, new desktop and mobile filtering, sticky filter bar",
+      "scope": "Roman is not happy with the FE-21 result (Filters button + drawer copied from production). Redesign how filtering looks and works on category and search pages; the data side stays as it is (Elme_Search facets, URLs, chips, live count endpoint, noindex rules, Width / Depth as From-To per D2).\n\nStep 1, research. Look at how filtering is done on the best furniture / homewares and B2B stores (at least 6, desktop 1440 and phone 375, e.g. Article, West Elm, Castlery, RH, IKEA, Zara Home, Made, Faire, plus Baymard guidance on filtering). For each: where the filters live (sidebar, top bar with dropdowns, drawer, bottom sheet), what stays sticky on scroll, how applied filters show, apply-on-select or an Apply button, how colour and size ranges look, how sort sits next to the filters, empty and loading states. Screenshots and a short verdict per site.\n\nStep 2, review of ours. Rate the current FE-21 filters on desktop and phone for ease of use: clicks to apply one filter and to change it, what is visible without opening anything, what happens after scrolling three screens, thumb reach on the phone, speed of feedback. List what is wrong.\n\nStep 3, options. With the elme-look-options skill build a page in docs/design with two or three real variants, phone and desktop, on Elme tokens. Each variant must answer: desktop layout (persistent sidebar, or a top bar of filter dropdowns, or drawer), phone layout (bottom sheet or full-screen sheet, sticky Filter / Sort bar), sticky behaviour when scrolling down and up (bar stays reachable, hides on scroll down and returns on scroll up or always visible, does not cover the header or the product images), where the chips and Clear all sit, instant apply or Show N products, Width / Depth inputs, colour swatches, motion. Stop here and block the ticket with a question so Roman picks a variant.\n\nStep 4, build the chosen variant in the Elme/default theme (CSP-safe Alpine, mobile first, reduced motion respected), reuse ListingFilters and the count endpoint, keep it working without JS, keep FE-23 search results able to reuse it. Covers the sticky Filters / Sort bar item of the PLP UX ticket and the Filters quality ticket UX-04 where they overlap.",
+      "ref": "Current build: FE-21 (templates Magento_Catalog/templates/product/list/filters.phtml, filters-chips.phtml, toolbar.phtml; CSS web/tailwind/elme/plp-filters.css; Elme\\Search\\ViewModel\\ListingFilters; app/code/Elme/Search/README.md). Page: https://elme-hyva.local/furniture.html . Production for comparison: https://www.elmeliving.com/furniture.html . Decision D2 in docs/frontend-tickets.md.",
+      "qa": [
+        "Research page lists at least 6 stores with desktop and phone screenshots and a verdict each",
+        "docs/design options page shows 2-3 variants on phone and desktop; the built variant is the one Roman picked",
+        "Desktop: applying, changing and removing a filter takes fewer clicks than in FE-21, and the filters are reachable after scrolling 3 screens",
+        "Phone 375: Filter and Sort are reachable with the thumb after scrolling 3 screens; the sticky bar does not cover the header, the product cards or the chat button",
+        "Sticky bar does not jump or cause layout shift when it sticks; reduced motion is respected",
+        "Multi-select, chips, Clear all, shared filtered URL, Width / Depth From-To and the live count still work; filtered pages stay noindex with a clean canonical",
+        "Keyboard and screen reader: focus order, focus trap in any sheet or drawer, Esc closes, the result count is announced",
+        "No horizontal scroll at 375, 768, 1025, 1440 and 1920; works without JS (form submit)"
+      ]
+    }
+  ]
+}

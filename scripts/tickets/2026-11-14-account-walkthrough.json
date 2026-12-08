@@ -1,0 +1,52 @@
+{
+  "note": "Added after the logged-in walkthrough of My Account on the old site (local legacy, Retailer customer with 131 orders) on 14 Nov 2026.",
+  "tickets": [
+    {
+      "key": "acc-redesign",
+      "kind": "FE",
+      "epic": "7 Account",
+      "deps": ["FE-04"],
+      "title": "My Account redesign: look options, icons, one stylish system for every account page",
+      "scope": "The old account area is a plain Luma table site: grey sidebar box, bare tables, no icons, order table overflows the phone screen, no search in 123 orders. Make the new one the best part of the site for a trade customer who comes back every week.\n\n1. Look options first (elme-look-options): docs/design/account-options.html, 2-3 looks, phone 390 + desktop 1280. States: dashboard, orders list, order view, address book, account details form, one empty state. Wait for Roman to pick. No template changes in that step.\n2. Then the design system for the area, used by FE-37, FE-38, FE-39, FE-42, FE-43, FE-69 and the Recently Viewed page:\n- Navigation with a Lucide icon per item (already in the theme), active state, grouped (Orders and buying / Lists / Account); on phone a sticky dropdown or bottom sheet with the current page name.\n- Dashboard: greeting with company name, quick-action tiles (Quick Order, Shopping lists, Recently ordered, Reorder last order), account credit as a meter (outstanding vs limit, available credit in big type), last 3 orders as cards with status chips, default addresses compact.\n- Orders: table on desktop, cards on phone; search by order number, PO reference or SKU; status filter; status chips with the status tokens (UX-16).\n- Order view: status timeline (placed, invoiced, shipped), actions grouped in one bar (Reorder, Print, Download spreadsheet, Invoice), items with images, totals ex GST.\n- Forms (details, address): two-column on desktop, sections with headings, inline validation, sticky Save on phone.\n- Empty states with an icon and one action; skeleton loaders instead of spinners; motion from the existing duration/easing tokens, none under reduced motion.\nTokens only, CSP-safe Alpine, no backend changes.",
+      "ref": "Old screens (local legacy, Retailer): /customer/account/, /sales/order/history/, /sales/order/view/order_id/235679/, /customer/address/, /customer/account/edit/. Icons: LucideIcons view model in the theme. Status tokens: UX-16.",
+      "qa": [
+        "Roman picked a look on docs/design/account-options.html before any account template changed",
+        "Every account nav item has an icon and an accessible name; the active page is marked",
+        "Phone 390: no horizontal scroll on any account page, orders read as cards",
+        "Orders search finds an order by number and by a SKU it contains",
+        "Account credit meter matches the balance and limit from admin",
+        "Keyboard: nav, tabs, search and actions reachable with visible focus",
+        "Reduced motion: no movement; skeletons still show"
+      ]
+    },
+    {
+      "key": "acc-recently-viewed",
+      "kind": "FE",
+      "epic": "7 Account",
+      "deps": ["FE-24", "FE-19", "FE-37"],
+      "title": "Account: Recently Viewed page (product grid, Clear all)",
+      "scope": "The old account nav has \"Recently Viewed\" (/recently_viewed/account/view/): grid of products the customer opened, with SKU, MOQ, customer price, stock and Add to Cart, plus \"Clear All\". FE-24 only builds a strip from browser storage. Add the account page: same source as FE-24 (or per customer if the strip moves server-side), the shared card (FE-19) with qty and Add to Cart, Clear all with confirm, empty state. Link from the account nav.",
+      "ref": "Old: ElmeLiving_RecentlyViewedCategory, Overdose_RecentlyViewed; https://elmeliving.local/recently_viewed/account/view/",
+      "qa": [
+        "After opening 3 products they are listed newest first",
+        "Add to Cart respects MOQ and shows the customer price",
+        "Clear all empties the list after confirm and shows the empty state",
+        "Page is in the account nav and highlighted when open"
+      ]
+    },
+    {
+      "key": "order-spec-csv",
+      "kind": "BE",
+      "epic": "7 Account",
+      "deps": ["BE-14", "FE-39"],
+      "title": "Order view: Download product specifications spreadsheet (cartons, units, dimensions, weights)",
+      "scope": "Old order view has \"Download Product Specifications - Download spreadsheet\": a CSV of the order's products with logistics data retailers use for receiving and warehousing: SKU, name, number of cartons, units per carton, finished-goods length / width / depth / weight, and per carton length / width / depth / weight. This is not the order-lines CSV of BE-14. Source on the new store: PIM fields `cartons` (JSON list) and `units_per_carton` (elme-product-data); empty columns when the PIM has no value. Same Excel rules as BE-14 (UTF-8 BOM, comma separated). Button rendered by FE-39. Own orders only.",
+      "ref": "m2-bart-group: app/code/Bart/Customer/Controller/Account/Productspecifications.php, Model/Account/Order/View.php, theme Bart/el/Magento_Sales/templates/od-order/csv_export.phtml",
+      "qa": [
+        "File opens in Excel with one row per product and the carton columns",
+        "Product with 3 cartons fills ctn1..ctn3 columns",
+        "Another customer's order id returns 404"
+      ]
+    }
+  ]
+}

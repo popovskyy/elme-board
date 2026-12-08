@@ -75,6 +75,8 @@ export type Run = {
   status: 'queued' | 'running' | 'done' | 'failed' | 'stopped';
   startedAt: number;
   endedAt?: number;
+  /** The runner's last report while the run lives. */
+  seenAt?: number;
   pid?: number;
   branch?: string | null;
   model?: string;

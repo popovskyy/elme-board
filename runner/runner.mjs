@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Runner on Roman's PC: polls the board, runs Claude or Cursor one ticket at a time,
-// and merges a ticket branch into the base branch (production) when Roman presses Done (mergeRequested).
+// and releases a ticket branch when Roman presses Done (mergeRequested): merge into the base branch (production),
+// then, when switched on, push it and bring the staging branch up to it (release.mjs).
 // Outbound HTTPS only. Agents still must not merge/push/Done themselves.
 import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
@@ -9,6 +10,8 @@ import path from 'node:path';
 import { queueCompare, agentKit, kitSettings, kitPrompt, ENABLED_RUNNERS, otherRunner } from '../lib/logic.mjs';
 import { isLimit, formatLog } from './prompt.mjs';
 import { lightsTodo } from '../lib/lights.mjs';
+import { releaseTicket, releaseNote, mergeRebuilding, THEME_CSS } from './release.mjs';
+import { closeOrphanRuns } from './orphans.mjs';
 
 loadEnv(new URL('../.env.local', import.meta.url));
 loadEnv(new URL('../.env', import.meta.url));
@@ -18,8 +21,11 @@ const REPO = process.env.REPO_DIR || '/home/romanod/Documents/BartGroup/elme-hyv
 // The company repo's `production` is the base; the old local `main` is an archive of the pre-squash history.
 const BASE_BRANCH = process.env.BASE_BRANCH || 'production';
 const BASE_REMOTE = process.env.BASE_REMOTE || 'origin';
-// Pushing the base branch to the company repo stays a manual step unless PUSH_ON_MERGE=1.
+// Two switches for Done (.env, then restart the runner). Without them the merge stays on the PC.
+// PUSH_ON_MERGE=1 pushes the base branch to the company repo. STAGING_BRANCH=staging then also updates that branch
+// from the base (only with the push on); a push to it deploys the staging server.
 const PUSH_ON_MERGE = process.env.PUSH_ON_MERGE === '1';
+const STAGING_BRANCH = process.env.STAGING_BRANCH || '';
 const ROLES = { fe: 'fe-engineer', be: 'be-engineer', qa: 'qa-engineer', idea: 'idea-designer', seo: 'seo-engineer' };
 const POLL_MS = 15_000;
 // Light switch: the board stores the wish, this runner applies it through the local dev-dashboard (it owns the HyperHDR logic).
@@ -52,6 +58,7 @@ const CLAUDE_DEFAULT_FLAGS = [
 ];
 
 let busy = null; // { ticketId, runId, child } | { ticketId, merging: true }
+let orphansClosed = false; // runs left "running" by an earlier runner, closed once before anything starts
 let shuttingDown = false;
 let untrackedAtStart = new Set();
 
@@ -72,11 +79,17 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
 setInterval(() => api('/api/runner/heartbeat', { method: 'POST', body: { host: os.hostname(), busyWith: busy?.ticketId ?? null } }).catch(warn), HEARTBEAT_MS);
 await api('/api/runner/heartbeat', { method: 'POST', body: { host: os.hostname(), busyWith: null } }).catch(warn);
 console.log(`runner: polling ${BASE} every ${POLL_MS / 1000}s, repo ${REPO}`);
+console.log(`runner: Done merges into ${BASE_BRANCH} (${releaseMode()})`);
 loop();
 if (LIGHTS_POLL_MS > 0) { console.log(`runner: light switch via ${LIGHTS_API} every ${LIGHTS_POLL_MS / 1000}s`); lightsLoop(); }
 
 async function loop() {
   try {
+    if (!orphansClosed) {
+      const closed = await closeOrphanRuns(api, { warn });
+      orphansClosed = true;
+      if (closed.length) console.log(`runner: closed old runs left as running: ${closed.join(', ')}`);
+    }
     if (!busy) {
       // Done → merge into the base branch first (Roman pressed Done on the phone).
       if (await mergeNext()) { /* merged one */ }
@@ -148,56 +161,45 @@ async function mergeNext() {
   if (!pending.length) return false;
   const t = pending[0];
   busy = { ticketId: t.id, merging: true };
-  console.log(`runner: merging ${t.id} branch ${t.branch} → ${BASE_BRANCH}`);
+  console.log(`runner: merging ${t.id} branch ${t.branch} → ${BASE_BRANCH} (${releaseMode()})`);
   try {
-    if (git(['status', '--porcelain', '--untracked-files=no']).trim()) {
-      throw new Error('Working tree has uncommitted changes. Commit or stash, then press Done again (or set mergeRequested).');
-    }
-    freshBase();
-    git(['checkout', BASE_BRANCH]);
-    if (!existsBranch(t.branch)) throw new Error(`Branch \`${t.branch}\` not found on the PC.`);
-    // A branch with no common history would drag the whole old history into the base branch and, on push, into the company repo.
-    if (!relatedToBase(t.branch)) throw new Error(rebaseHint(t.branch));
-    const msg = `Merge ${t.id}: ${t.title}`;
-    git(['merge', '--no-ff', '-m', msg, t.branch]);
-    refreshMagento();
-    archiveHandoff(t.id);
-    let pushed = false;
-    if (PUSH_ON_MERGE && hasRemote(BASE_REMOTE)) {
-      try {
-        git(['push', BASE_REMOTE, BASE_BRANCH]);
-        pushed = true;
-      } catch (e) {
-        warn(`merge ok locally, push failed: ${e.message || e}`);
-      }
-    }
-    await patchTicket(t, {
-      mergeRequested: false,
-      mergedAt: Date.now(),
-      mergeError: null,
-    });
-    await cli(['log', t.id, '--who', 'watcher', '--kind', 'log', '--text',
-      pushed
-        ? `Merged \`${t.branch}\` into \`${BASE_BRANCH}\` and pushed ${BASE_REMOTE}/${BASE_BRANCH}.`
-        : `Merged \`${t.branch}\` into \`${BASE_BRANCH}\` locally. ${PUSH_ON_MERGE ? 'The push failed' : 'Auto-push is off'}: push \`${BASE_BRANCH}\` to ${BASE_REMOTE} yourself when it should reach the company repo.`,
-    ]);
-    console.log(`runner: merged ${t.id}`);
-  } catch (e) {
-    const err = String(e.message || e).slice(0, 500);
-    warn(`merge ${t.id} failed: ${err}`);
+    let result;
     try {
-      // Leave repo on the base branch if possible; abort merge if stuck mid-merge.
-      try { git(['merge', '--abort']); } catch { /* not merging */ }
+      if (existsBranch(t.branch) && !relatedToBase(t.branch)) throw new Error(rebaseHint(t.branch));
+      result = releaseTicket({
+        repo: REPO, branch: t.branch, base: BASE_BRANCH, remote: BASE_REMOTE,
+        push: PUSH_ON_MERGE, staging: STAGING_BRANCH,
+        ticket: { id: t.id, title: t.title }, rebuild: THEME_CSS,
+      });
+    } catch (e) {
+      const err = String(e.message || e).slice(0, 500);
+      warn(`merge ${t.id} failed: ${err}`);
       try { git(['checkout', BASE_BRANCH]); } catch { /* ignore */ }
-      await patchTicket(t, { mergeRequested: false, mergeError: err, mergedAt: null });
+      // mergedAt is kept: a retry of a half-published ticket can fail while the merge is already on the PC.
+      await patchTicket(t, { mergeRequested: false, mergeError: err, mergedAt: t.mergedAt ?? null });
       await cli(['log', t.id, '--who', 'watcher', '--kind', 'note', '--text',
-        `Merge into ${BASE_BRANCH} failed: ${err}\n\nFix the repo, then reopen Review → Done to retry.`,
+        `Merge into ${BASE_BRANCH} failed, nothing new was merged: ${err}\n\nFix the cause, then press Retry merge on this ticket.`,
       ]);
-    } catch (e2) { warn(e2); }
+      return true;
+    }
+    // Merged. If saving the ticket fails now, the next poll runs the release again, which is safe to repeat.
+    try { refreshMagento(); } catch (e) { warn(`refresh magento: ${e.message || e}`); }
+    archiveHandoff(t.id);
+    await patchTicket(t, { mergeRequested: false, mergedAt: Date.now(), mergeError: result.error ? result.error.slice(0, 500) : null });
+    await cli(['log', t.id, '--who', 'watcher', '--kind', result.error ? 'note' : 'log', '--text',
+      releaseNote(result, { branch: t.branch, base: BASE_BRANCH, remote: BASE_REMOTE, push: PUSH_ON_MERGE, staging: STAGING_BRANCH }),
+    ]);
+    console.log(`runner: merged ${t.id}${result.error ? ` (not fully published: ${result.error.split('\n')[0]})` : ''}`);
   } finally {
     busy = null;
   }
   return true;
+}
+
+/** For the service log: what Done does with the current switches. */
+function releaseMode() {
+  if (!PUSH_ON_MERGE) return 'local only, push off';
+  return STAGING_BRANCH ? `push, then ${BASE_REMOTE}/${STAGING_BRANCH}` : 'push, staging off';
 }
 
 async function start(t, runner) {
@@ -242,17 +244,17 @@ async function startInner(t, runner) {
     }
     // Keep the ticket branch on top of the base branch (dependencies merged after the branch was cut, e.g. FE-01 under FE-02).
     if (exists && !isAncestor(BASE_BRANCH, branch)) {
-      try { git(['merge', '--no-edit', '-m', `Merge ${BASE_BRANCH} into ${branch}`, BASE_BRANCH]); }
-      catch {
-        conflicts = git(['diff', '--name-only', '--diff-filter=U']).split('\n').filter(Boolean);
+      const failed = await takeBase(t, branch);
+      if (failed) {
+        conflicts = failed.conflicts || [];
         if (!t.resolveConflict) {
-          try { git(['merge', '--abort']); } catch { /* not merging */ }
           await cli(['block', t.id, '--who', 'watcher', '--code', 'conflict', '--question',
             `\`${BASE_BRANCH}\` conflicts with \`${branch}\` in: ${conflicts.map((f) => `\`${f}\``).join(', ') || 'several files'}.\n\n` +
             'Choose on this ticket: **Start over from the base branch** (the old branch is kept under a new name) or **Agent resolves the conflict**.']);
           return;
         }
-        // Roman chose "Agent resolves the conflict": leave the merge open for the agent.
+        // Roman chose "Agent resolves the conflict": start the merge again and leave it open for the agent.
+        try { git(['merge', '--no-edit', '-m', `Merge ${BASE_BRANCH} into ${branch}`, BASE_BRANCH]); } catch { /* the conflict */ }
       }
     }
     if (t.resetBranch || t.resolveConflict) {
@@ -268,10 +270,9 @@ async function startInner(t, runner) {
       return;
     }
     if (existsBranch(BASE_BRANCH) && !isAncestor(BASE_BRANCH, branch)) {
-      try { git(['merge', '--no-edit', '-m', `Merge ${BASE_BRANCH} into ${branch}`, BASE_BRANCH]); }
-      catch {
-        const files = git(['diff', '--name-only', '--diff-filter=U']).split('\n').filter(Boolean);
-        try { git(['merge', '--abort']); } catch { /* not merging */ }
+      const failed = await takeBase(t, branch);
+      if (failed) {
+        const files = failed.conflicts || [];
         git(['checkout', BASE_BRANCH]);
         await cli(['block', t.id, '--who', 'watcher', '--code', 'conflict', '--question',
           `\`${BASE_BRANCH}\` conflicts with \`${branch}\` in: ${files.map((f) => `\`${f}\``).join(', ') || 'several files'}. ` +
@@ -338,7 +339,7 @@ async function startInner(t, runner) {
   if (runner === 'claude') { child.stdin.on('error', () => {}); child.stdin.end(prompt); }
   const deadline = setTimeout(() => { busy && (busy.timedOut = true); killTree(child); }, MAX_RUN_MS);
   // Only ship the tail — full agent transcripts in every PATCH ate Neon transfer.
-  const flush = setInterval(() => api(`/api/runs/${run.id}`, { method: 'PATCH', body: { lastLines: lines.slice(-40) } }).catch(warn), 5000);
+  const flush = setInterval(() => api(`/api/runs/${run.id}`, { method: 'PATCH', body: { lastLines: lines.slice(-40), seenAt: Date.now() } }).catch(warn), 5000);
   api(`/api/runs/${run.id}`, { method: 'PATCH', body: { pid: child.pid } }).catch(warn);
   cli(['log', t.id, '--who', 'watcher', '--kind', 'log', '--text',
     `PC started \`${cmd}\` as the ${ROLES[role]} on branch \`${branch || BASE_BRANCH}\`, model ${model}.`]).catch(warn);
@@ -647,6 +648,23 @@ function freshBase() {
   }
   if (git(['rev-parse', '--abbrev-ref', 'HEAD']).trim() === BASE_BRANCH) git(['merge', '--ff-only', remoteRef]);
   else git(['branch', '-f', BASE_BRANCH, remoteRef]);
+}
+/**
+ * Takes the base branch into the checked-out ticket branch. A conflict in the built styles.css alone is solved here,
+ * as on Done. Returns null, or the error (with `conflicts`) after leaving the branch as it was.
+ */
+async function takeBase(t, branch) {
+  try {
+    const { rebuilt } = mergeRebuilding({ repo: REPO, ref: BASE_BRANCH, message: `Merge ${BASE_BRANCH} into ${branch}`, rebuild: THEME_CSS });
+    if (rebuilt) {
+      await cli(['log', t.id, '--who', 'watcher', '--kind', 'log', '--text',
+        `Took \`${BASE_BRANCH}\` into \`${branch}\`. Only the built styles.css conflicted, so it was built again from the merged sources.`]).catch(warn);
+    }
+    return null;
+  } catch (e) {
+    warn(`${t.id}: \`${BASE_BRANCH}\` did not merge into ${branch}: ${e.message || e}`);
+    return e;
+  }
 }
 // After a branch switch: generated interceptors / extension attributes and caches belong to the old
 // code (e.g. CartExtension without a new attribute -> 500 on every logged-in page). Clear them.

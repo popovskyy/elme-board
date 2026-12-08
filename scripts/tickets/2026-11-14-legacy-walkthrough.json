@@ -1,0 +1,131 @@
+{
+  "note": "Added after the logged-in walkthrough of the old site (local legacy, Retailer customer) on 14 Nov 2026, Claude and Cursor reports merged: PDP / PLP / search features missing from the board.",
+  "tickets": [
+    {
+      "key": "eta-be",
+      "kind": "BE",
+      "epic": "5 PDP",
+      "deps": ["BE-23"],
+      "title": "Delivery ETA by postcode: suburb search and ETA per product behind a provider",
+      "scope": "Backend for the postcode ETA block (PDP and cart rows).\n\n- Suburb search: postcode or suburb text -> list of \"SUBURB STATE POSTCODE\" (old: `GET /V1/freight-estimator/search-suburb/:q/:limit`, Bart_FreightEstimator suburb table). Decide the data source (AU postcode list import or the Shipment Service) and write it in the ticket.\n- ETA: SKU(s) + postcode/suburb -> lead date and state (\"ETA: 14 November to NSW\"), or \"In Stock\" / weeks per source when the answer has several sources (old: `POST /V1/od_storelocator/availability`, Bart_ShipmentEta `delivery-options`). Behind `DeliveryEtaProviderInterface` with an empty default, so the block hides until the Shipment Service is connected (D6).\n- The chosen location is kept per customer (customer data or cookie) and reused on the next PDP and in the cart.\n- Login-only: guest calls refused (D15). One request for many SKUs (cart).",
+      "ref": "m2-bart-group: app/code/Bart/FreightEstimator (webapi.xml, Model/SuburbSearch.php), app/code/Bart/OverdoseStorelocator (availability API), app/code/Bart/ShipmentEta (CHANGELOG: fallback, labels). Local legacy PDP: https://elmeliving.local/phalaenopsis-orchid-in-vase-25cm-x-10-x-20cm-white.html",
+      "qa": [
+        "Suburb search for 3000 returns MELBOURNE VIC 3000; for \"bondi\" returns the Bondi suburbs",
+        "ETA call for one SKU and for a 30-line cart answers in one request each",
+        "With the default provider the API answers empty and nothing breaks",
+        "Guest REST call is refused",
+        "Chosen location survives logout/login and a new browser session for the same customer"
+      ]
+    },
+    {
+      "key": "eta",
+      "kind": "FE",
+      "epic": "5 PDP",
+      "deps": ["FE-31", "FE-33", "@eta-be"],
+      "title": "PDP and cart: estimated delivery by postcode (suburb picker, ETA to state, Change location)",
+      "scope": "Under Add to Cart on the PDP: \"Enter your postcode for estimated lead time\" with an input \"Enter your postcode or suburb\". Typing shows suburb suggestions; choosing one shows \"ETA: 14 November to NSW\" (or per-source \"In Stock\" / date) and a \"Change location\" link. The choice is reused on the next PDP. The same block on every cart row (FE-33). Hidden when the provider answers empty. Logged-in only. CSP-safe Alpine combobox (arrow keys, Enter, Esc), no layout shift while loading.",
+      "ref": "Old template: Bart/el/Bart_OverdoseStorelocator/web/template/product-availability.html, product-availability.phtml. Seen on legacy: Duke table FT.083.WH, 2000 -> Sydney NSW 2000 -> \"ETA: 14 November to NSW\"; orchid AO.003.WH, 3000 -> \"ETA: 14 November to VIC\".",
+      "qa": [
+        "Type 2000, choose Sydney NSW 2000: ETA with a date and NSW shows",
+        "Next PDP shows the ETA for the same location without asking again",
+        "Change location clears the result and shows the input",
+        "Cart rows show the ETA for the chosen location",
+        "Keyboard: arrows move through suggestions, Enter picks, Esc closes",
+        "Guests never see the block"
+      ]
+    },
+    {
+      "key": "state-stock-be",
+      "kind": "BE",
+      "epic": "10 Cross-cutting",
+      "deps": ["BE-23"],
+      "title": "Stock in the customer's state: per-state quantity, customer switches, state override",
+      "scope": "Old Elme shows a logged-in customer the total stock and the stock in their state: \"12 in stock (4 in NSW)\".\n\n- State = customer's shipping, then billing, then `state` attribute; can be overridden by the State selector (cookie `elme_plp_stock_state`, 30 days).\n- Two customer attributes set in admin per customer: `show_state_specific_stock_quantity` (show the state part) and `enable_plp_stock_state_selector` (show the selector; values Automatic, NSW, VIC, QLD, SA, WA, TAS, NT, ACT).\n- Only for products also sold on James Lane (old: `isFurnishingProduct`) and only when the product is In Stock; Elme-only items show just \"12 in stock\".\n- Data: add per-state qty to `StockProviderInterface` (BE-23) with an empty default; the Shipment Service fills it later (D6). Batch call for a grid (old: 25 items per request).\n- Login-only endpoint (D15).",
+      "ref": "m2-bart-group: app/code/ElmeLiving/Catalog/Model/Service/CustomerStateStockData.php, view/frontend/web/js/customer-state-stock.js, ElmeLiving/Customer/Setup/Patch/Data/CreatePlpStockStateSelectorAttribute.php, CreateShowStateSpecificStockQuantityAttribute.php. Relates to the State selector in FE-86.",
+      "qa": [
+        "Customer with the switch on and a NSW address gets total and NSW qty for a shared JL item",
+        "Elme-only product returns no state qty",
+        "Out-of-stock product returns no state qty",
+        "Customer without the switch gets no state qty even with the cookie set",
+        "Invalid state code in the cookie is ignored",
+        "40 SKUs answered in at most 2 requests"
+      ]
+    },
+    {
+      "key": "state-stock",
+      "kind": "FE",
+      "epic": "4 PLP & search",
+      "deps": ["FE-19", "FE-22", "FE-31", "@state-stock-be"],
+      "title": "\"12 in stock (4 in NSW)\" on card, search, autocomplete and PDP + State selector",
+      "scope": "For customers with the switch on: the stock line on the card (FE-19), search results, autocomplete hits (FE-22) and the PDP (FE-31) reads \"12 in stock (4 in NSW)\"; the state part loads after render without moving the layout. For customers with the selector switch: a State select (Automatic, NSW, VIC, QLD, SA, WA, TAS, NT, ACT) with Reset in the PLP/search toolbar; changing it reloads the state numbers only (no page reload). Use the custom select (FE-59). FE-86 (MTO sofas) uses the same selector: build it here once.",
+      "ref": "Old: ElmeLiving/Catalog/view/frontend/web/js/customer-state-stock.js (data-elme-state-stock, data-elme-plp-state-selector). Backend: @state-stock-be.",
+      "qa": [
+        "Switch on, NSW customer: card shows \"N in stock (M in NSW)\" for a shared JL item",
+        "Elme-only furniture shows only \"N in stock\"",
+        "Selector to VIC: numbers change to VIC without a page reload; kept on the next page; Reset goes back to Automatic",
+        "Customer without the switches sees no state part and no selector",
+        "No layout shift on the card when the state part arrives"
+      ]
+    },
+    {
+      "key": "bis-be",
+      "kind": "BE",
+      "epic": "5 PDP",
+      "deps": ["BE-23", "BE-17"],
+      "title": "Back-in-stock alerts: subscriptions, admin list, email when stock returns",
+      "scope": "Enabled on old Elme (store 5, `product_back_in_stock/product_subscriber/show_product_subscriber_block` = 1). Store a subscription (customer, email, SKU, date); one per customer and SKU. A cron asks `StockProviderInterface` (BE-23) for subscribed SKUs and sends one email when the product is back in stock, then closes the subscription. Admin grid with filters and CSV export. Email template in the Elme look (FE-81), with a link to the PDP. Customer can unsubscribe from the email.",
+      "ref": "m2-bart-group: app/code/Bart/ProductBackInStockSubscriber (Api, Model, Service, Ui). Legacy PDPs with 0 stock: Dancing Orchid Spray Pink FS.181.PK, Balmain Buffet, Tuileries Mirror.",
+      "qa": [
+        "Same customer subscribing twice to one SKU keeps one row",
+        "Stock back -> one email, subscription closed; no email while still at 0",
+        "Admin grid lists subscriptions and exports CSV",
+        "Unsubscribe link works without login"
+      ]
+    },
+    {
+      "key": "bis",
+      "kind": "FE",
+      "epic": "5 PDP",
+      "deps": ["FE-27", "@bis-be"],
+      "title": "PDP: \"Notify me when the product is in stock\" form",
+      "scope": "On a PDP with 0 stock (\"On Order\" / out of stock) the buy box shows \"Subscribe to receive notifications when the product is in stock.\", an email field prefilled with the customer's email, and \"Notify me when the product is in stock\". After submit: inline success, the button turns into \"You will get an email\". Already subscribed: shows that state on load. Logged-in only (site is login-only).",
+      "ref": "Old: Bart_ProductBackInStockSubscriber frontend block. Seen on legacy: https://elmeliving.local/dancing-orchid-spray-23-x-10-x-97cm-pink.html (desktop and 375).",
+      "qa": [
+        "In-stock product shows no form",
+        "0-stock product shows the form with the email prefilled",
+        "Submit shows success without a page reload; reload shows the subscribed state",
+        "Invalid email shows a field error",
+        "Keyboard and screen reader: label, error and success announced"
+      ]
+    },
+    {
+      "key": "toppling",
+      "kind": "FE",
+      "epic": "5 PDP",
+      "deps": ["FE-29"],
+      "title": "PDP: furniture toppling warning (rule on product type)",
+      "scope": "Furniture that can tip over shows \"WARNING\" with \"View Information\" in the buy box and a warning row in the details accordion: \"Children have died from furniture tipover. ALWAYS secure this furniture with an anchor device ...\" (shelf text and TV unit text differ). Old site used the attribute `show_toppling_warning` and hardcoded attribute sets; target (elme-product-data, S-04): a rule on `product_type` set in admin config, no product attribute. View Information opens the full text in the modal (FE-03).",
+      "ref": "m2-bart-group: app/code/Bart/Catalog/view/frontend/templates/product/view/toppling_warning.phtml, toppling_warning_tab.phtml, Plugin/Product/View/Details. Seen on legacy: Balmain Buffet.",
+      "qa": [
+        "Product type in the config list shows the warning; others do not",
+        "View Information opens and closes with Esc; focus returns to the link",
+        "Warning text is readable on phone (no truncation)"
+      ]
+    },
+    {
+      "key": "prices-check",
+      "kind": "FE",
+      "epic": "5 PDP",
+      "deps": ["FE-19", "FE-27"],
+      "title": "Prices: List price (RRP) on the PDP and was/now on the card",
+      "scope": "Old Elme PDP shows two lines: \"List price: $13.65 ex.GST\" (RRP) and \"Trade price: $11.60 -> $2.50 ex.GST\" (customer price, was/now on sale). Old cards show \"Trade: $11.60 $2.50\" (was/now), e.g. Jax Marble Side Table $249.95 / $174.97. FE-19 and FE-27 are done: check the new site first and port only what is missing. List price comes from the price list (DWH B2B) through `CustomerPriceProviderInterface`; hide it when empty.",
+      "ref": "Old: Bart/el/Magento_Catalog/templates/product/list.phtml, ElmeLiving_CustomPricing/templates/get_prices_script.phtml. Legacy: AO.003.WH PDP and /flowers-plants/arrangements.html grid.",
+      "qa": [
+        "PDP shows List price and Trade price, both ex. GST",
+        "Sale product: card and PDP show the old price struck through and the new price",
+        "Prices match the cart for the same customer",
+        "No price for guests anywhere in the HTML"
+      ]
+    }
+  ]
+}
