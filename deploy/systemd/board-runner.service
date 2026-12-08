@@ -1,0 +1,15 @@
+[Unit]
+Description=Board runner (Claude and Cursor, one slot per project)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Documents/BartGroup/board
+Environment=PATH=%h/.local/bin:%h/.nvm/versions/node/v20.19.0/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.nvm/versions/node/v20.19.0/bin/node %h/Documents/BartGroup/board/runner/runner.mjs
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

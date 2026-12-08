@@ -23,8 +23,9 @@ const APP = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 loadEnv(path.join(APP, '.env.local'));
 loadEnv(path.join(APP, '.env'));
 const BASE = (process.env.BOARD_URL || 'http://127.0.0.1:4400').replace(/\/$/, '');
-// Handoff notes, the board mirror and the report queue of projects other than Elme: .roadmap/ next to the app.
-const DATA_DIR = process.env.BOARD_DATA_DIR || path.resolve(APP, '..');
+// Handoff notes, the board mirror and the report queue of projects other than Elme: data/ in the app
+// (git-ignored). Elme keeps its own in elme-hyva/.roadmap (legacyHandoff).
+const DATA_DIR = process.env.BOARD_DATA_DIR || path.join(APP, 'data');
 const QUEUE_FILE = path.join(DATA_DIR, 'runner-queue.json');
 const CLI_PATH = path.join(APP, 'cli', 'board.mjs');
 const GENERIC_AGENTS = path.join(APP, 'agents');

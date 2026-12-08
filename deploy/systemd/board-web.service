@@ -1,0 +1,20 @@
+[Unit]
+Description=Board web app (local, home network only)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Documents/BartGroup/board
+Environment=PATH=%h/.nvm/versions/node/v20.19.0/bin:/usr/local/bin:/usr/bin:/bin
+Environment=NODE_ENV=production
+# DATABASE_URL here wins over .env.local, which still points at Neon.
+EnvironmentFile=%h/Documents/BartGroup/board/.env.web
+# After a reboot Docker may come up later than this service; the app must not start before its database.
+ExecStartPre=/bin/sh -c 'until docker exec elme-board-pg pg_isready -q -U board -d board; do sleep 3; done'
+TimeoutStartSec=infinity
+ExecStart=%h/.nvm/versions/node/v20.19.0/bin/node node_modules/next/dist/bin/next start -p 4400 -H 0.0.0.0
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
