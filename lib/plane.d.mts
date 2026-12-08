@@ -1,0 +1,15 @@
+import type { Project, Ticket } from './store/types';
+export type PlaneConfig = { url: string; workspace: string; key: string };
+export type PlaneResult = { ticketId: string; action?: 'create' | 'update' | 'unchanged'; name: string; description: string; plane?: NonNullable<Ticket['plane']>; error?: string };
+export type PlaneClient = { projects(): Promise<{ id: string; name: string; identifier: string; archived_at?: string | null }[]> };
+export const EXTERNAL_SOURCE: string;
+export function externalId(projectId: string, ticketId: string): string;
+export function isPlaneId(s: unknown): boolean;
+export function planeConfig(env?: Record<string, string | undefined>): PlaneConfig;
+export function mdToHtml(text: string): string;
+export function shortText(ticket: Partial<Ticket>, max?: number): string;
+export function planeText(ticket: Partial<Ticket>, edit?: { name?: string; description?: string }): { name: string; description: string; basis: { title: string; text: string } };
+export function planeItem(ticket: Partial<Ticket>, project: Partial<Project>, edit?: { name?: string; description?: string }): { name: string; description_html: string; external_source: string; external_id: string };
+export function browseUrl(cfg: PlaneConfig, identifier: string, seq: number): string;
+export function planeClient(cfg: PlaneConfig, opts?: { fetch?: typeof fetch; sleep?: (ms: number) => Promise<void> }): PlaneClient;
+export function sendToPlane(client: PlaneClient, cfg: PlaneConfig, opts: { planeProjectId: string; project: Partial<Project>; tickets: Partial<Ticket>[]; edits?: Record<string, { name?: string; description?: string }>; dryRun?: boolean; now?: () => number }): Promise<PlaneResult[]>;

@@ -19,6 +19,7 @@ export const DEFAULT_KINDS = [
 export const ALL_ROLES = ['fe', 'be', 'qa', 'idea', 'seo'];
 
 const KIND_RE = /^[A-Z][A-Z0-9]{0,5}$/;
+const PLANE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The builder of a kind (fe, be) or null for a QA-only kind. Unknown kinds fall back to Elme's rules. */
 export function kindBuilder(project, kind) {
@@ -131,6 +132,8 @@ export function normalizeProject(input, { id } = {}) {
       ...(str(t.display, 60) ? { display: str(t.display, 60) } : {}),
     },
     sort: Number.isFinite(Number(p.sort)) ? Number(p.sort) : 100,
+    // The Plane project its tickets are sent to (lib/plane.mjs). Null or a bad id unlinks it.
+    ...(PLANE_ID_RE.test(p.plane?.projectId || '') ? { plane: { projectId: p.plane.projectId, name: str(p.plane.name, 80), identifier: str(p.plane.identifier, 12) } } : {}),
     ...(p.archived ? { archived: true } : {}),
   };
 }

@@ -41,6 +41,8 @@ export type Ticket = {
   mergeRequested?: boolean;
   mergedAt?: number | null;
   mergeError?: string | null;
+  /** The Plane work item this ticket was sent to (lib/plane.mjs). */
+  plane?: { id: string; projectId: string; key: string; url: string; at: number; sent?: { name: string; description: string; title?: string; text?: string } } | null;
   /** Roman's choice on a branch conflict, read once by the PC runner. */
   resetBranch?: boolean;
   resolveConflict?: boolean;
@@ -157,6 +159,8 @@ export type Project = {
   theme: ProjectTheme;
   sort: number;
   archived?: boolean;
+  /** The Plane project its tickets are sent to (lib/plane.mjs). */
+  plane?: { projectId: string; name?: string; identifier?: string };
   version?: number;
 };
 

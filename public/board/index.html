@@ -197,6 +197,13 @@ h1 span { font: 500 15px/14px var(--font); letter-spacing: .5px; }
 }
 .pc-status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
 .pc-status.online .dot { background: var(--ok-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok-text) 25%, transparent); }
+.plane-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.plane-list li { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--surface); }
+.plane-list li.on { border-color: var(--accent); }
+.plane-list li > label, .plane-list li.ok, .plane-list li.bad { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plane-list .tt { flex: 1; min-width: 10ch; }
+.plane-list .warn { color: var(--warn-text); flex-basis: 100%; font-size: 13px; }
+.plane-list .ps-edit { display: grid; gap: 6px; margin-top: 8px; }
 .pc-status.online.warn .dot { background: var(--rg-progress); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rg-progress) 30%, transparent); }
 .pc-status.warn .txt { color: var(--warn-text); }
 .pc-status.offline .dot { background: var(--warn-text); }
@@ -784,6 +791,7 @@ html.panel-open, html.panel-open body { overflow: hidden; }
 import { ENABLED_RUNNERS, runnerOf, otherRunner, agentKit as agentKitRaw, KIT_PLUGINS, kitSkillsOf, builderOfKind, assign as assignRaw, block, answer, done as doneRaw, reopen as reopenRaw, requestIdeas, buildFromIdeas as buildFromIdeasRaw, devHolder as devHolderRaw, requestSeo, queued, runNext, cancelQueue, archive, unarchive, editTicket } from '/board/logic.js';
 import { DEFAULT_KINDS, normalizeProject, repoOf, prefKey } from '/board/projects.js';
 import { PRESETS, themeCss, markDataUrl, themeVars } from '/board/themes.js';
+import { planeText } from '/board/plane.js';
 
 /* Project: the page shows one project at a time (?p=<id>, else the last one). db-shim.js scopes every API call to it. */
 const PID = window.boardProjectId || 'elme';
@@ -1550,7 +1558,7 @@ function panelSignature(t) {
   const entries = state.log?.entries || [];
   const last = entries[entries.length - 1];
   return JSON.stringify({
-    id: t.id, status: t.status, holder: t.holder, waiting: t.waiting, runner: t.runner, branch: t.branch,
+    id: t.id, status: t.status, holder: t.holder, waiting: t.waiting, runner: t.runner, branch: t.branch, plane: t.plane?.key, linked: PROJECT.plane?.projectId,
     qa: t.qaChecks, verdict: t.qaVerdict, idea: t.ideaVerdict, merge: [t.mergeRequested, t.mergedAt, t.mergeError],
     archived: !!t.archived, priority: t.priority || 0, changes: t.changes?.at || 0, title: t.title, scope: t.scope, queue: queued(live()).map((x) => x.id).join(),
     prev: t.prev, pick: preferredRunner(), canWrite: state.canWrite, kit: t.kit || null,
@@ -1589,10 +1597,11 @@ function renderPanel() {
   const lc = { handoff: '--st-progress', seo: '--st-qa', question: '--st-blocked', answer: '--h-roman', bug: '--st-blocked', qa_report: '--st-qa', ideas: '--h-roman', log: '--line', note: '--h-roman' };
   p.innerHTML = `
     <div class="ph">
-      <div class="row1"><h3><span class="mono">${esc(t.id)}</span> ${esc(t.title)}</h3><div class="ph-btns"><button class="close" id="export-one" type="button" aria-label="Export this ticket as CSV" title="Export this ticket as CSV">${ico('download')}</button>${state.canWrite && !t.waiting ? `<button class="close" id="edit" type="button" aria-label="Edit ticket" title="Edit ticket">${ico('pencil')}</button>` : ''}<button class="close" id="close" aria-label="Close">${ico('x')}</button></div></div>
+      <div class="row1"><h3><span class="mono">${esc(t.id)}</span> ${esc(t.title)}</h3><div class="ph-btns">${PROJECT.plane?.projectId && state.canWrite ? `<button class="close" id="to-plane" type="button" aria-label="${t.plane ? `Update ${esc(t.plane.key)} in Plane` : 'Send to Plane'}" title="${t.plane ? `Update ${esc(t.plane.key)} in Plane` : 'Send to Plane'}">${ico('send')}</button>` : ''}<button class="close" id="export-one" type="button" aria-label="Export this ticket as CSV" title="Export this ticket as CSV">${ico('download')}</button>${state.canWrite && !t.waiting ? `<button class="close" id="edit" type="button" aria-label="Edit ticket" title="Edit ticket">${ico('pencil')}</button>` : ''}<button class="close" id="close" aria-label="Close">${ico('x')}</button></div></div>
       <div class="facts">${t.archived ? pill('archived') + ' ' : ''}${pill(t.status)} ${holder(t.holder)} <span class="chip tool">${esc(runnerLabel(t))}</span> <span>${esc(t.epic)}</span> <span>${esc(t.kind)}</span>
         ${t.branch ? `<span class="mono">${esc(t.branch)}</span>` : ''}${t.qaVerdict ? `<span>QA: ${esc(t.qaVerdict)}</span>` : ''}
         ${t.ideaVerdict ? `<span class="chip ${t.ideaVerdict === 'ship' ? 'ready' : 'work'}">${ico('spark')}${t.ideaVerdict === 'ship' ? 'Ship it' : 'Push further'}</span>` : ''}
+        ${t.plane ? `<a class="chip tool" href="${esc(t.plane.url)}" target="_blank" rel="noopener" title="Open in Plane">${esc(t.plane.key)} ↗</a>` : ''}
         ${multiRepo() ? `<span class="chip repo">${ico('list')}${esc(repoOf(PROJECT, t)?.key || '')}</span>` : ''}
         ${t.mergeRequested ? `<span class="chip work">Merging into ${esc(baseFor(t))}…</span>` : ''}
         ${t.mergedAt ? `<span class="chip ready">Merged to ${esc(baseFor(t))}</span>` : ''}
@@ -1629,6 +1638,7 @@ function renderPanel() {
   $('#close').onclick = closePanel;
   if ($('#edit')) $('#edit').onclick = () => openTicketForm(t);
   $('#export-one').onclick = () => exportCsv([t], 'tickets');
+  if ($('#to-plane')) $('#to-plane').onclick = () => openPlaneSend([t.id]);
   p.querySelectorAll('[data-goto-ticket]').forEach((b) => b.onclick = () => openPanel(b.dataset.gotoTicket));
   wireActions(t);
 }
@@ -2394,7 +2404,7 @@ function renderProjectHead() {
 function renderProjectMenu() {
   const items = (PROJECTS.length ? PROJECTS : [PROJECT]).filter((p) => !p.archived || p.id === PID).map((p) => `<button type="button" role="menuitem" data-project="${esc(p.id)}"${p.id === PID ? ' aria-current="true"' : ''}>
     <span class="pmark sm" style="${markStyle(p.theme)}">${markOf(p)}</span><span>${esc(p.name)}</span>${p.id === PID ? `<small>${ico('check')}</small>` : `<small>${esc(state.runnerStatus?.slots?.[p.id] || '')}</small>`}</button>`).join('');
-  $('#proj-menu').innerHTML = `${items}<hr><button type="button" role="menuitem" data-project-edit>${ico('gear')}<span>Edit ${esc(PROJECT.name)}…</span></button><button type="button" role="menuitem" data-project-new>${ico('plus')}<span>New project…</span></button>`;
+  $('#proj-menu').innerHTML = `${items}<hr><button type="button" role="menuitem" data-project-edit>${ico('gear')}<span>Edit ${esc(PROJECT.name)}…</span></button><button type="button" role="menuitem" data-project-new>${ico('plus')}<span>New project…</span></button>${PROJECT.plane?.projectId && state.canWrite ? `<hr><button type="button" role="menuitem" data-plane-send>${ico('send')}<span>Send tickets to Plane…</span></button>` : ''}`;
 }
 function setProject(p) {
   if (!p || p.id !== PID) return;
@@ -2418,6 +2428,7 @@ $('#proj-menu').onclick = (e) => {
   if (b.dataset.project) { if (b.dataset.project !== PID) location.href = `${location.pathname}?p=${encodeURIComponent(b.dataset.project)}`; return; }
   if ('projectEdit' in b.dataset) openProjectForm(PROJECT);
   if ('projectNew' in b.dataset) openProjectForm(null);
+  if ('planeSend' in b.dataset) openPlaneSend(null);
 };
 document.addEventListener('click', (e) => { if (!$('#proj-menu').hidden && !e.target.closest('.projsw')) toggleProjectMenu(false); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#proj-menu').hidden) { toggleProjectMenu(false); $('#proj-btn').focus(); } });
@@ -2473,6 +2484,9 @@ function openProjectForm(p) {
       <div class="label">Repositories <small>where tickets are built; Done merges into the base branch</small></div>
       <div class="repos" id="pf-repos"></div>
       <button class="linkbtn" type="button" id="pf-add-repo">${ico('plus')}Add a repository</button>
+      <div class="label">Plane <small>the team's tracker; you send chosen tickets there, a title and a short description each</small></div>
+      <label>Plane project<select id="pf-plane"><option value="">Not linked</option>${v.plane?.projectId ? `<option value="${esc(v.plane.projectId)}" selected>${esc(v.plane.name || v.plane.identifier || v.plane.projectId)}</option>` : ''}</select></label>
+      <p class="empty" id="pf-plane-note" hidden></p>
       <p class="empty" id="pf-error" hidden></p>
     </form></div>
     <div class="actions"><div class="btns"><button class="btn primary" id="pf-save">${ico('check')}${editing ? 'Save' : 'Create project'}</button><button class="btn" id="pf-cancel">${ico('x')}Cancel</button></div></div>`;
@@ -2518,6 +2532,16 @@ function openProjectForm(p) {
   ['#pf-mark', '#pf-accent', '#pf-accent-on', '#pf-name'].forEach((s) => $(s).addEventListener('input', preview));
   $('#pf-accent').addEventListener('input', () => { $('#pf-accent-on').checked = true; preview(); });
   preview();
+  // Plane projects come from the PC (its key); the stored link stays selectable while they load or if Plane is down.
+  let planeList = v.plane?.projectId ? [{ id: v.plane.projectId, name: v.plane.name, identifier: v.plane.identifier }] : [];
+  window.boardPlaneProjects().then((r) => {
+    const sel = $('#pf-plane'); if (!sel) return;
+    const note = $('#pf-plane-note');
+    if (!r.configured) { note.hidden = false; note.textContent = 'PLANE_API_KEY is not set on the PC (.env.web), so Plane is off.'; return; }
+    planeList = r.projects;
+    const cur = sel.value;
+    sel.innerHTML = `<option value="">Not linked</option>${r.projects.map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(x.name)} (${esc(x.identifier)})</option>`).join('')}`;
+  }).catch((x) => { const note = $('#pf-plane-note'); if (note) { note.hidden = false; note.textContent = `Plane is not answering: ${x.message || x}`; } });
   (editing ? $('#pf-name') : $('#pf-name')).focus();
   $('#pf-save').onclick = async (e) => {
     e.preventDefault();
@@ -2530,6 +2554,7 @@ function openProjectForm(p) {
       context: $('#pf-context').value, agentsDir: $('#pf-agents').value.trim(), timezone: $('#pf-tz').value.trim(),
       kitSkills: $('#pf-skills').value.split(/[\s,]+/).filter(Boolean),
       repos: repos.map(({ preflight, ...r }) => (preflight ? { ...r, preflight } : r)), defaultRepo, theme,
+      plane: (() => { const x = planeList.find((p) => p.id === $('#pf-plane').value); return x ? { projectId: x.id, name: x.name || '', identifier: x.identifier || '' } : null; })(),
     };
     try {
       normalizeProject(input, editing ? { id: v.id } : {}); // the same shape check as the server, before the round trip
@@ -2551,6 +2576,98 @@ function openProjectForm(p) {
       $('#pf-save').disabled = false;
     }
   };
+}
+
+/* Send to Plane: pick tickets, see (and edit) the title and short description each gets, send. One way, board → Plane. */
+const PLANE_FORM = `${NEW_TICKET}:plane`;
+function openPlaneSend(only) {
+  const pl = PROJECT.plane;
+  if (!pl?.projectId) return;
+  closePanel();
+  state.open = PLANE_FORM;
+  const chosen = new Set(only || []);
+  const edits = {}; // ticket id -> { name, description } as typed here
+  let showOnly = only ? new Set(only) : null;
+  const tickets = () => [...state.tickets.values()].filter((t) => !t.archived).sort((a, b) => (a.seq ?? 999) - (b.seq ?? 999));
+  const waves = [...new Map(tickets().filter((t) => t.wave).map((t) => [t.wave, t.waveName || `Stage ${t.wave}`])).entries()].sort((a, b) => a[0] - b[0]);
+  const panel = $('#panel');
+  panel.innerHTML = `
+    <div class="ph"><div class="row1"><h3>Send to Plane${pl.identifier ? ` <span class="mono">${esc(pl.identifier)}</span>` : ''}</h3><button class="close" id="close" aria-label="Close">${ico('x')}</button></div>
+      <p class="empty">To ${esc(pl.name || 'Plane')}. Each ticket becomes a work item with a title and a short description, nothing else. Sending it again updates the same item; its state, labels and people stay as the team set them in Plane.</p></div>
+    <div class="pb"><div class="form">
+      <div class="row3" id="ps-filters"${only ? ' hidden' : ''}><label>Find<input id="ps-q" placeholder="Title or id" autocomplete="off"></label>
+        <label>Stage<select id="ps-wave"><option value="">All stages</option>${waves.map(([w, n]) => `<option value="${esc(w)}">${esc(n)}</option>`).join('')}</select></label>
+        <label class="check"><input type="checkbox" id="ps-unsent" checked> Only not sent yet</label></div>
+      <div class="btns"><button class="linkbtn" type="button" id="ps-more"${only ? '' : ' hidden'}>Choose other tickets too</button>
+        <button class="linkbtn" type="button" id="ps-all"${only ? ' hidden' : ''}>Select all shown</button><button class="linkbtn" type="button" id="ps-none"${only ? ' hidden' : ''}>Clear</button></div>
+      <ul class="plane-list" id="ps-list"></ul>
+      <p class="empty" id="ps-error" hidden></p>
+    </div></div>
+    <div class="actions"><div class="btns"><button class="btn primary" id="ps-send"></button><button class="btn" id="ps-cancel">${ico('x')}Close</button></div></div>`;
+  panel.hidden = false; $('#scrim').hidden = false;
+  document.documentElement.classList.add('panel-open');
+  panel.scrollTop = 0;
+  $('#close').onclick = closePanel;
+  $('#ps-cancel').onclick = closePanel;
+  const shown = () => {
+    const q = ($('#ps-q').value || '').trim().toLowerCase();
+    const wave = $('#ps-wave').value;
+    const unsent = $('#ps-unsent').checked;
+    return tickets().filter((t) => (showOnly ? showOnly.has(t.id) : chosen.has(t.id) || (
+      (!q || t.id.toLowerCase().includes(q) || (t.title || '').toLowerCase().includes(q)) && (!wave || String(t.wave) === wave) && (!unsent || !t.plane))));
+  };
+  const val = (t, f) => planeText(t, edits[t.id] || {})[f];
+  const draw = () => {
+    const list = shown();
+    $('#ps-list').innerHTML = list.map((t) => {
+      const on = chosen.has(t.id);
+      return `<li data-id="${esc(t.id)}" class="${on ? 'on' : ''}"><label class="check"><input type="checkbox" data-pick${on ? ' checked' : ''}><span class="mono">${esc(t.id)}</span><span class="tt">${esc(t.title)}</span>${t.plane ? `<a class="chip tool" href="${esc(t.plane.url)}" target="_blank" rel="noopener">${esc(t.plane.key)} ↗</a>` : ''}</label>
+        ${on ? `<div class="ps-edit"><input data-f="name" value="${esc(val(t, 'name'))}" aria-label="Title in Plane" maxlength="255"><textarea data-f="description" rows="3" aria-label="Description in Plane">${esc(val(t, 'description'))}</textarea></div>` : ''}</li>`;
+    }).join('') || '<li class="empty">No tickets here.</li>';
+    const n = chosen.size;
+    const upd = [...chosen].filter((id) => state.tickets.get(id)?.plane).length;
+    $('#ps-send').innerHTML = `${ico('send')}${n ? `Send ${n} to Plane${upd ? ` (${upd} update${upd > 1 ? 's' : ''})` : ''}` : 'Choose tickets'}`;
+    $('#ps-send').disabled = !n;
+  };
+  ['#ps-q', '#ps-wave', '#ps-unsent'].forEach((x) => $(x).addEventListener('input', draw));
+  $('#ps-list').addEventListener('change', (e) => {
+    if (!e.target.matches('[data-pick]')) return;
+    const id = e.target.closest('li').dataset.id;
+    if (e.target.checked) chosen.add(id); else chosen.delete(id);
+    draw();
+  });
+  $('#ps-list').addEventListener('input', (e) => {
+    const f = e.target.dataset.f; if (!f) return;
+    const id = e.target.closest('li').dataset.id;
+    edits[id] = { ...edits[id], [f]: e.target.value };
+  });
+  $('#ps-more').onclick = () => { showOnly = null; $('#ps-filters').hidden = false; $('#ps-more').hidden = true; $('#ps-all').hidden = false; $('#ps-none').hidden = false; draw(); };
+  $('#ps-all').onclick = () => { shown().forEach((t) => chosen.add(t.id)); draw(); };
+  $('#ps-none').onclick = () => { chosen.clear(); draw(); };
+  $('#ps-send').onclick = async () => {
+    const ids = tickets().map((t) => t.id).filter((id) => chosen.has(id));
+    const err = $('#ps-error'); err.hidden = true;
+    $('#ps-send').disabled = true;
+    $('#ps-send').innerHTML = `${ico('send')}Sending ${ids.length}…`;
+    try {
+      const r = await window.boardPlaneSend(ids, { edits: Object.fromEntries(ids.filter((id) => edits[id]).map((id) => [id, edits[id]])) });
+      const bad = r.results.filter((x) => x.error);
+      // Known here at once, not at the next poll: the filter and the ticket's chip use it.
+      for (const x of r.results) { const t = state.tickets.get(x.ticketId); if (t && x.plane) state.tickets.set(t.id, { ...t, plane: x.plane }); }
+      $('#ps-filters').hidden = true; ['#ps-more', '#ps-all', '#ps-none'].forEach((x) => { $(x).hidden = true; });
+      $('#ps-list').innerHTML = r.results.map((x) => `<li class="${x.error ? 'bad' : 'ok'}"><span class="mono">${esc(x.ticketId)}</span><span class="tt">${esc(x.name)}</span>${x.error
+        ? `<span class="warn">${esc(x.error)}</span>`
+        : `<a class="chip tool" href="${esc(x.plane.url)}" target="_blank" rel="noopener">${x.action === 'update' ? 'Updated' : x.action === 'unchanged' ? 'No change' : 'Created'} ${esc(x.plane.key)} ↗</a>`}</li>`).join('');
+      $('#ps-send').hidden = true;
+      toast(bad.length ? `Plane: ${r.results.length - bad.length} sent, ${bad.length} failed` : `Plane: ${r.results.length} sent`);
+    } catch (x) {
+      err.hidden = false; err.style.color = 'var(--warn-text)';
+      err.textContent = x.message || 'Could not send to Plane.';
+      draw();
+    }
+  };
+  draw();
+  if (!only) $('#ps-q').focus();
 }
 
 /* Boot */

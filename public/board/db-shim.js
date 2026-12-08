@@ -21,6 +21,9 @@
   window.boardRefresh = () => { last = ''; return poll(); };
   window.boardCreateTicket = (input) => api(scoped('/api/tickets'), { method: 'POST', body: JSON.stringify(input) });
   window.boardStats = () => api(scoped('/api/stats'));
+  // Plane (the team's tracker): the projects the PC's key sees, and sending tickets (a title and a short description).
+  window.boardPlaneProjects = () => api('/api/plane/projects');
+  window.boardPlaneSend = (ids, opts = {}) => api(scoped('/api/plane/send'), { method: 'POST', body: JSON.stringify({ ids, ...opts }) });
   window.boardDigest = (date) => api(scoped(`/api/digest${date ? `?date=${encodeURIComponent(date)}` : ''}`));
   // Projects: the switcher lists them, the project dialog creates and edits them (repo paths are checked on the PC).
   window.boardProjects = () => api('/api/projects');

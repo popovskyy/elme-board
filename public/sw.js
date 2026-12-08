@@ -1,10 +1,10 @@
 /* Minimal service worker: cache the board shell so Add to Home Screen feels like an app. */
-const CACHE = 'board-v15';
+const CACHE = 'board-v16';
 const SHELL = [
   '/board/db-shim.js',
   '/board/logic.js',
   '/board/projects.js',
-  '/board/themes.js',
+  '/board/themes.js', '/board/plane.js',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
